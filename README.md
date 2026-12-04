@@ -10,7 +10,7 @@ Studio is the proposed experimentation workspace. The first design exercise is t
 
 ## Brickbox discovery preview
 
-Try a small interview kit for UX researchers and designers. It splits a fictional transcript into speaker turns and lets you keep a quote with its source. The landing page and kit are static files in [site](site/).
+Brickbox explores how UX researchers and designers could connect research methods. The landing page illustrates a proposed interview workflow. The [technical field guide](site/field-guide/) explains method compatibility, evidence links and the browser implementation. The [working kit](site/preview/) splits a fictional transcript into speaker turns and lets you keep a quote with its source. All three pages are static files in [site](site/).
 
 For a local review, run `python3 -m http.server 3000 --directory site` from the checkout and open <http://localhost:3000/>. The kit is at [/preview/](site/preview/). Visitors to the hosted site only need a browser.
 
