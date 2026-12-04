@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Inside a research brick — Brickbox field guide</title>
+    <meta
+      name="description"
+      content="How methods could connect, where evidence comes from, and how the working browser kit processes its sample."
+    />
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap mast">
+      <a class="brand" href="../" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      >
+      <nav aria-label="Main">
+        <a href="../">Overview</a
+        ><a class="nav-cta" href="../preview/"
+          >Try the kit
+          <svg
+            class="icon"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m2 7 10-5 10 5v10l-10 5-10-5Zm0 0 10 5 10-5M12 12v10" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main id="main" class="wrap guide">
+      <div class="guide-head">
+        <p class="eyebrow">Technical field guide</p>
+        <h1>Inside a <em>research brick.</em></h1>
+        <p class="section-intro">
+          A brick pairs an operation with enough information to decide when to use it and how to
+          check its result.
+        </p>
+      </div>
+      <div class="guide-grid">
+        <nav aria-label="On this page">
+          <a href="#working">The working kit</a><a href="#contract">Connecting methods</a
+          ><a href="#trace">Following the evidence</a><a href="#review">Checking a method</a>
+        </nav>
+        <div>
+          <section id="working">
+            <h2>What runs today</h2>
+            <p>
+              The interview kit loads two fictional transcripts and a small JavaScript module. When
+              you select <strong>Split speaker turns</strong>, the module reads each timestamp and
+              speaker label. A line without a new label stays with the preceding turn.
+            </p>
+            <figure class="specimen">
+              <figcaption>One turn in the sample</figcaption>
+              <pre>
+[00:05] Participant: I take a screenshot so I can find the platform again.
+Sometimes the signal drops halfway down the stairs.</pre
+              >
+              <dl>
+                <div>
+                  <dt>Source</dt>
+                  <dd>Finding the platform · 00:05</dd>
+                </div>
+                <div>
+                  <dt>Speaker</dt>
+                  <dd>Participant</dd>
+                </div>
+                <div>
+                  <dt>Kept text</dt>
+                  <dd>Both sentences, in their original order</dd>
+                </div>
+              </dl>
+            </figure>
+            <p>
+              Keeping a quote copies the selected turn into a card and retains a way back to its
+              place in the conversation. These operations run in tab memory. Reloading clears the
+              selection. The kit accepts only the bundled samples.
+            </p>
+            <p class="guide-links">
+              <a href="../preview/">Open the working kit</a
+              ><a href="https://github.com/bedrock-toolkit/studio/blob/main/site/preview/kit.js"
+                >Read the implementation</a
+              >
+            </p>
+          </section>
+          <section id="contract">
+            <h2>How methods could connect</h2>
+            <p>
+              A brick would declare its inputs, outputs, settings and dependencies. A pitch-tracing
+              method might take timed audio and return a series of pitch measurements. A comparison
+              brick could use that series if its units and time reference match.
+            </p>
+            <p>
+              A group of compatible steps could expose its own inputs and outputs as a reusable
+              brick. Automatic matching, a shared runner and connections to external research tools
+              are still proposals. A method that sends data to a service would need to make that
+              destination explicit.
+            </p>
+          </section>
+          <section id="trace">
+            <h2>Follow a result to its source</h2>
+            <p>
+              In the concept flow, words, pitch changes, screenshots and visible gestures would
+              share a clock. Selecting a gesture annotation could reopen the same moment in the
+              recording beside the transcript. A question-review brick could flag “You found that
+              easy, right?” so the interviewer could check whether the wording steered the answer.
+            </p>
+            <p>
+              Each result would identify the source version, time interval, method version and
+              settings used. The researcher could revisit the observation and record a different
+              interpretation. A shift in pitch alone cannot establish what a participant felt.
+            </p>
+            <p>
+              Web Annotation offers a way to identify a passage or media fragment. PROV-O describes
+              how an activity used one resource to produce another. Both are candidate conventions
+              for those links.
+            </p>
+            <p class="guide-links">
+              <a href="https://www.w3.org/TR/annotation-model/">Web Annotation</a
+              ><a href="https://www.w3.org/TR/prov-o/">PROV-O</a>
+            </p>
+          </section>
+          <section id="review">
+            <h2>What makes a method credible?</h2>
+            <p>
+              A method record would link a specific claim to the passage that supports it. An
+              implementation record would say which version ran on which inputs, what result was
+              expected and where it fell short.
+            </p>
+            <p>
+              Consider a brick that finds gaps between speech labels. A synthetic example can check
+              that it calculates the interval correctly. To call the interval a pause in
+              conversation, a researcher would also need to check what the labels covered in the
+              recording.
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="../" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      ><a class="footer-guide" href="../preview/">Working kit</a
+      ><a href="https://github.com/bedrock-toolkit/studio">View source</a>
+    </footer>
+  </body>
+</html>
