@@ -38,8 +38,10 @@
       <p class="section-intro">
         Turn a transcript into a quote worth revisiting. You choose the words to keep.
       </p>
-      <noscript><p>Enable JavaScript to run the interview kit in your browser.</p></noscript>
-      <section class="bench" aria-labelledby="bench-title">
+      <p id="kit-fallback">
+        The interview samples couldn’t load. Check that JavaScript is enabled, then reload the kit.
+      </p>
+      <section class="bench" id="sample-panel" aria-labelledby="bench-title" hidden>
         <div class="bench-head">
           <div class="chip coral">
             <svg

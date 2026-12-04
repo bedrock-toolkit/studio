@@ -79,6 +79,12 @@ function turnRow(turn, index) {
 sample.addEventListener("change", clearKit);
 byId("run").addEventListener("click", () => {
   const turns = splitTurns(byId("original").textContent);
+  if (!turns.length) {
+    byId("status").textContent =
+      "No labelled speaker turns found. Reset the kit to restore this sample or choose the other interview.";
+    byId("reset").hidden = false;
+    return;
+  }
   list.replaceChildren(...turns.map(turnRow));
   byId("results").hidden = false;
   byId("reset").hidden = false;
@@ -94,3 +100,5 @@ byId("reset").addEventListener("click", () => {
 });
 sample.selectedIndex = 0;
 clearKit();
+byId("sample-panel").hidden = false;
+byId("kit-fallback").hidden = true;
