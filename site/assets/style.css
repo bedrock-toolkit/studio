@@ -594,31 +594,6 @@ blockquote {
   stroke-linecap: round;
   stroke-dasharray: 12 108;
 }
-@keyframes transit {
-  0% {
-    opacity: 0;
-    stroke-dashoffset: 13;
-  }
-  9%,
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    stroke-dashoffset: -101;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .playing .signal.input {
-    animation: transit 0.8s 0.2s linear both;
-  }
-  .playing .signal.branch {
-    animation: transit 1.4s 1s linear both;
-  }
-  .playing .signal.join {
-    animation: transit 1.6s 2.45s linear both;
-  }
-}
 .brick {
   --plastic: #f9f8ee;
   --cap: #fffef7;
@@ -689,22 +664,42 @@ blockquote {
   --cap: #ffe2eb;
   --edge: #c49ba8;
 }
-.replay {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  margin: -0.5rem 0 -0.5rem auto;
-  background: var(--paper);
-  border: 1px solid #7d8276;
-  border-radius: 4px;
-  padding: 0.25rem 0.65rem;
-  font-size: 0.875rem;
-  font-weight: 650;
+.charge {
+  fill: var(--edge);
+  transform: scaleX(0);
+  transform-box: fill-box;
+  transform-origin: left center;
 }
-.replay svg {
-  width: 1rem;
-  height: 1rem;
+.flow-board figcaption {
+  align-items: center;
+}
+.flow-board figcaption span {
+  margin-left: auto;
+}
+.motion-control {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin-block: -0.6rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+}
+.motion-control:hover {
+  background: #dce0d4;
+}
+.motion-control svg {
+  fill: currentColor;
+}
+.motion-control .play-icon,
+.motion-control.paused .pause-icon {
+  display: none;
+}
+.motion-control.paused .play-icon {
+  display: inline;
 }
 .problem {
   border-block: 1px solid var(--line);
@@ -761,6 +756,9 @@ blockquote {
 }
 .handoffs div:nth-child(4) dt::before {
   background: #efdc91;
+}
+.handoffs div:nth-child(5) dt::before {
+  background: #aacebd;
 }
 .handoffs dd {
   margin-left: auto;
@@ -940,9 +938,6 @@ blockquote {
     margin-inline: 0.35rem;
     font-size: 0.76rem;
   }
-  .replay {
-    margin-right: 0.25rem;
-  }
   .solution,
   .guide-grid {
     grid-template-columns: 1fr;
@@ -971,24 +966,6 @@ blockquote {
   }
   footer .footer-guide {
     font-size: 0.87rem;
-  }
-}
-@keyframes receive {
-  0%,
-  100% {
-    stroke-width: 1.15;
-  }
-  45% {
-    stroke: #20231e;
-    stroke-width: 3;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .playing .parent .face {
-    animation: receive 0.55s 0.85s both;
-  }
-  .playing .output .face {
-    animation: receive 0.65s 3.8s both;
   }
 }
 @media (max-width: 700px) {
