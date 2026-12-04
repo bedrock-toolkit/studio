@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Brickbox — Less busywork. More discovery.</title>
+    <meta
+      name="description"
+      content="A modular research toolkit for UX researchers and designers. Try a local interview workflow with a synthetic transcript."
+    />
+    <link rel="icon" href="./assets/favicon.svg" />
+    <link rel="preload" href="./assets/display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./assets/style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap mast">
+      <a class="brand" href="./" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      >
+      <nav aria-label="Main">
+        <a href="#idea">The idea</a><a href="#how">How it works</a
+        ><a class="nav-cta" href="./preview/"
+          >Try Brickbox
+          <svg
+            class="icon"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m2 7 10-5 10 5v10l-10 5-10-5Zm0 0 10 5 10-5M12 12v10" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="headline">
+        <div class="pitch">
+          <p class="eyebrow">
+            <span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span>A modular research
+            toolkit
+          </p>
+          <h1 id="headline">Less busywork.<br /><em>More discovery.</em></h1>
+          <p class="lede">
+            Spend less time tidying transcripts and more time understanding people. Try a hands-on
+            interview kit for UX researchers and designers.
+          </p>
+          <div class="hero-actions">
+            <a class="button" href="./preview/"
+              ><svg
+                class="icon"
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m8 5 11 7-11 7Z" /></svg
+              >Try Brickbox</a
+            ><a class="underlink" href="#how">See how it works</a>
+          </div>
+        </div>
+        <figure class="assembly">
+          <div class="art-label"><span aria-hidden="true" class="cross">+</span> Interview kit</div>
+          <img
+            src="./assets/assembly.webp"
+            width="1100"
+            height="1000"
+            alt="Three interlocking pieces in assembly order: a coral Transcript brick, a lime Split turns brick and a blue Review quotes brick."
+          />
+          <figcaption><span class="tiny-line"></span>Assembly study</figcaption>
+          <span aria-hidden="true" class="corner-cross">+</span>
+        </figure>
+      </section>
+      <div class="strip">
+        <div class="wrap strip-inner">
+          <span
+            ><svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="2.5" y="4" width="19" height="16" rx="2.5" />
+              <path d="M3 9h18m-15-2.5h.2M9 6.5h.2" /></svg
+            >Runs in your browser</span
+          ><span
+            ><svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="8" cy="10" r="5" />
+              <path d="m12 13 7 7 3-3-2-2-1 1-2-2" /></svg
+            >No account or install</span
+          ><a href="https://github.com/bedrock-toolkit/studio"
+            ><svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" /></svg
+            >Public source code</a
+          >
+        </div>
+      </div>
+      <section id="idea" class="wrap idea story">
+        <div class="story-copy">
+          <p class="eyebrow"><span class="dash"></span>The idea</p>
+          <h2>The interview ends.<br />The sorting begins.</h2>
+          <p>
+            You have a conversation worth learning from. First come the speaker labels, timestamps
+            and quotes to copy across tools. Where did that promising line go?
+          </p>
+          <p>Give the sorting to a brick. Keep the decision about what matters in your hands.</p>
+        </div>
+        <figure class="paper-scene">
+          <div class="paper behind"></div>
+          <div class="paper raw">
+            <div class="paper-meta">
+              <svg
+                class="icon"
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M3 5h18M3 12h18M3 19h12" />
+              </svg>
+              Interview excerpt
+            </div>
+            <span>00:05 &nbsp; Participant</span>
+            <p>“I take a screenshot so I can find the platform again.”</p>
+          </div>
+          <div class="clip">
+            <span
+              ><svg
+                class="icon"
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M6 3h12v18l-6-4-6 4Z" />
+              </svg>
+              Quote to revisit</span
+            ><strong>“I take a screenshot…”</strong><small>Participant · 00:05</small>
+          </div>
+          <figcaption>Synthetic field notes</figcaption>
+        </figure>
+      </section>
+      <section class="how" id="how">
+        <div class="wrap">
+          <p class="eyebrow"><span class="dash"></span>How it works</p>
+          <h2>One small job per brick.</h2>
+          <p class="section-intro">
+            Start with a task you recognise. The interview kit connects two steps for you, from
+            splitting a transcript to reviewing a quote in context.
+          </p>
+          <div class="steps">
+            <article>
+              <div class="chip coral">
+                <svg
+                  class="icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 5h18M3 12h18M3 19h12" />
+                </svg>
+              </div>
+              <h3>Choose your starting point.</h3>
+              <p>
+                Pick a sample interview. Read the original text so you know exactly what goes in.
+              </p>
+            </article>
+            <article>
+              <div class="chip lime">
+                <svg
+                  class="icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1m-1 7h1" />
+                </svg>
+              </div>
+              <h3>Let a brick do the sorting.</h3>
+              <p>
+                Run the split brick to separate the conversation into turns and keep each speaker
+                and timestamp alongside their words.
+              </p>
+            </article>
+            <article>
+              <div class="chip blue">
+                <svg
+                  class="icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M10 5H3v8h4c0 3-2 4-4 5m18-13h-7v8h4c0 3-2 4-4 5" />
+                </svg>
+              </div>
+              <h3>Keep what matters.</h3>
+              <p>
+                Choose a quote yourself. Reopen its place in the conversation before deciding what
+                it means.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="wrap final-panel">
+        <div>
+          <p class="eyebrow">
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m2 7 10-5 10 5v10l-10 5-10-5Zm0 0 10 5 10-5M12 12v10" /></svg
+            >Discovery preview
+          </p>
+          <h2>Put the bricks to work.</h2>
+          <p>
+            Try one working interview kit with fictional material processed in your browser. In a
+            future kit, you could save a favourite combination and reuse it as a single brick.
+          </p>
+        </div>
+        <a class="button" href="./preview/"
+          ><svg
+            class="icon"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m8 5 11 7-11 7Z" /></svg
+          >Try Brickbox</a
+        >
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="./" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      ><span>An open research toolkit in the making.</span
+      ><a href="https://github.com/bedrock-toolkit/studio">View source</a>
+    </footer>
+  </body>
+</html>
