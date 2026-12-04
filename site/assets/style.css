@@ -622,9 +622,16 @@ blockquote {
   letter-spacing: -0.025em;
 }
 .brick.source {
-  --plastic: #ff9a78;
-  --cap: #ffc2aa;
-  --edge: #d97758;
+  --plastic: #e2e1f7;
+}
+.brick.source use {
+  color: #464294;
+}
+.brick text.tool-name {
+  font:
+    550 13.5px "DM Sans",
+    sans-serif;
+  letter-spacing: 0;
 }
 .brick.output {
   --plastic: #394bc4;

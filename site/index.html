@@ -55,8 +55,8 @@
           </p>
           <h1 id="headline">A modular<br /><em>research toolkit.</em></h1>
           <p class="lede">
-            What if the output of one method fit straight into the next? Spend less time moving
-            files between tools and more time understanding people.
+            Spend less time moving files between tools and more time understanding people. What if
+            the output of one method fit straight into the next?
           </p>
           <div class="hero-actions">
             <a class="button" href="./preview/"
@@ -101,25 +101,31 @@
               Interview analysis, a tower built from five research methods
             </title>
             <desc id="flow-desc">
-              An interview video feeds the five bricks of this example tower: transcription,
-              intonation, screenshots, non-verbal cues and question review. Each method contributes
-              its result to the evidence for review. Interview analysis names the whole build.
+              A Microsoft Teams interview recording feeds the five bricks of this example tower:
+              transcription with Whisper, intonation, screenshots, non-verbal cues and question
+              review. Each method contributes its result to the evidence for review. Interview
+              analysis names the whole build.
             </desc>
             <defs>
               <symbol
-                id="flow-video"
+                id="flow-teams"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.7"
+                stroke-width="1.8"
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <rect x="2" y="5" width="14" height="14" rx="2" />
-                <path d="m16 10 6-4v12l-6-4" />
+                <path d="M3 7h10v10h-10l0 -10" />
+                <path d="M6 10h4" />
+                <path d="M8 10v4" />
+                <path d="M8.104 17c.47 2.274 2.483 4 4.896 4a5 5 0 0 0 5 -5v-7h-5" />
+                <path d="M18 18a4 4 0 0 0 4 -4v-5h-4" />
+                <path d="M13.003 8.83a3 3 0 1 0 -1.833 -1.833" />
+                <path d="M15.83 8.36a2.5 2.5 0 1 0 .594 -4.117" />
               </symbol>
               <symbol
-                id="flow-text"
+                id="flow-speech"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -127,7 +133,8 @@
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <path d="M3 6h18M3 12h18M3 18h12" />
+                <rect x="9" y="2" width="6" height="13" rx="3" />
+                <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8" />
               </symbol>
               <symbol
                 id="flow-wave"
@@ -201,7 +208,7 @@
               transform="rotate(-7 203 275)"
             />
             <g fill="none">
-              <path class="track" d="M44 39 V79" pathLength="100" />
+              <path class="track" d="M44 46 V79" pathLength="100" />
               <path class="track" d="M44 79 V105.5 Q44 114.5 53 114.5 H120" pathLength="100" />
               <path class="track" d="M288 99.8 H349 Q358 99.8 358 108.8 V331" pathLength="100" />
               <path class="track" d="M44 79 V143.5 Q44 152.5 53 152.5 H102" pathLength="100" />
@@ -212,7 +219,7 @@
               <path class="track" d="M288 209.3 H349 Q358 209.3 358 218.3 V331" pathLength="100" />
               <path class="track" d="M44 79 V256.5 Q44 265.5 53 265.5 H94" pathLength="100" />
               <path class="track" d="M311 244.8 H349 Q358 244.8 358 253.8 V331" pathLength="100" />
-              <path class="signal input" d="M44 39 V79" pathLength="100" />
+              <path class="signal input" d="M44 46 V79" pathLength="100" />
               <path
                 class="signal branch"
                 d="M44 79 V105.5 Q44 114.5 53 114.5 H120"
@@ -369,8 +376,8 @@
               <use href="#tower-key" x="84" y="-9" />
               <use href="#tower-key" x="119" y="-9" />
               <g class="tower-flag" aria-hidden="true">
-                <path d="M14 -12v-37" />
-                <path d="M14 -48q9 -5 19 0l-4 5 4 3q-10 -4 -19 0z" />
+                <path d="M14 -12v-30" />
+                <path d="M14 -41q9 -5 19 0l-4 5 4 3q-10 -4 -19 0z" />
               </g>
               <rect class="face" width="156" height="38" rx="2.5" />
               <rect
@@ -382,14 +389,16 @@
                 height="36"
                 rx="2"
               />
-              <use href="#flow-text" x="9" y="10" width="18" height="18" />
-              <text x="34" y="25">Transcription</text>
+              <use href="#flow-speech" x="9" y="10" width="18" height="18" />
+              <text x="34" y="16">Transcription</text>
+              <text class="tool-name" x="34" y="32">Whisper</text>
             </g>
             <text class="tower-title" x="202" y="314" text-anchor="middle">Interview analysis</text>
             <g class="brick source" transform="translate(31 8)">
-              <rect class="face" width="157" height="31" rx="9" />
-              <use href="#flow-video" x="8" y="6" width="18" height="18" />
-              <text x="32" y="21">Interview video</text>
+              <rect class="face" width="161" height="38" rx="9" />
+              <use href="#flow-teams" x="7" y="7" width="25" height="25" />
+              <text x="38" y="16">Interview video</text>
+              <text class="tool-name" x="38" y="32">Microsoft Teams</text>
             </g>
             <g class="brick output" transform="translate(168 330)">
               <rect class="face" width="200" height="31" rx="9" />
