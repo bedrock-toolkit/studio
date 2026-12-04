@@ -1,42 +1,41 @@
 # Brickbox discovery preview
 
-**Question.** When a UX researcher or designer has just finished an interview, is the sorting work significant enough that they want a small tool for it? Does being able to inspect each step and keep the final choice make the tool more attractive? Time saved, demand and comprehension are open questions.
+**Discovery question.** Do the handoffs between research tools cost UX researchers and designers enough time or context that they would want to connect their own methods? Which handoff would they change first?
 
-## Design decisions
+## What the visitor sees
 
-“Less busywork. More discovery.” leads into a familiar moment after an interview. A timestamped field note makes the cost of losing context tangible. The first action is to try the same kind of task. Researchers can judge the payoff before learning any new terminology.
+“A modular research toolkit” names the product directly. The supporting sentence makes the benefit concrete: less time moving files between methods. The problem section names the work behind a handoff, and its example pairs four familiar tools with their artifacts. These tools illustrate an existing workflow. Brickbox integrations with them are a proposal.
 
-The original illustration gives each step a name, colour and shape. Rounded coupling keys suggest that another piece could fit. Coral marks starting material, lime marks the split, and cobalt marks review. The same names, icons and colours appear in the kit. The artwork was modelled and rendered for this experiment. Bricolage Grotesque supplies the display lettering, and DM Sans carries the longer text. Both are subsetted and served locally with their licenses. [Bricolage Grotesque license](../site/assets/display-license.txt) · [DM Sans license](../site/assets/body-license.txt)
+The hero follows one interview video into an analysis brick. A signal branches to five methods and returns along a shared path to evidence for review. The board labels this as a concept animation. Showing one signal pass makes the order visible; visitors can replay it. The same paths, directions and labels remain available without motion. The wider toolkit proposition returns in the tagging and comparison example.
 
-## What visitors can do
+The technical field guide explains compatibility, versioned inputs and method settings, links from observations to their source, and the difference between support for a method and a test of its implementation. It uses public-safe examples, a link to the public browser code and links to the relevant W3C specifications. The site uses locally hosted Bricolage Grotesque and DM Sans. [Field guide](../site/field-guide/) · [Display font license](../site/assets/display-license.txt) · [Body font license](../site/assets/body-license.txt)
 
-Choose one of two fictional interviews and run **Split speaker turns**. The first-party script reads each timestamp and speaker label, groups continuation lines, and renders the turns in order. **Keep quote** carries one turn forward with its speaker, timestamp and interview title. **Return to source turn** takes the visitor back to the selected turn among its neighbours. Reset, switch samples, or reload to clear the result. [Kit implementation](../site/preview/kit.js)
+## What works today
 
-The first meaningful action is running the split. Selecting a quote and locating it again gives us a stronger observation of whether visitors understand the benefit. The kit uses a fixed sequence and a single transcript convention. Choosing and saving new combinations is a design direction. Transcription, arbitrary input, automated interpretation and methodological validation are outside this experiment.
+The visitor can split one of two fictional transcripts into turns, keep a quote with its speaker and timestamp, return to its source, change the selection, switch samples, or reset. The code recognises the samples’ timestamp and speaker convention and attaches continuation lines. Running the split is the first meaningful action. Selecting a quote and finding it again tests whether the retained context is useful. Video analysis, external tool connections, automatic compatibility checks and saving custom bricks remain concept features. [Working kit](../site/preview/) · [Implementation](../site/preview/kit.js)
 
-## Rendered review
+## Rendered and functional review
 
-Checked the [implementation at eccb71c](https://github.com/bedrock-toolkit/studio/commit/eccb71c74f7fd53a084eff9fd27bf99790d6631a) on 4 December 2026 in Chromium 156.0.8078.79, served from a static server at `/studio/`. Direct navigation and refresh worked at `/studio/preview/`.
+Tested [revision e1b7818](https://github.com/bedrock-toolkit/studio/commit/e1b7818063b83d9c18b3c8d48e4f57b840d3f484) on 4 December 2026 in Chromium 156.0.8078.79 on a local static server using the Pages base path `/studio/`. The [earlier design and review](https://github.com/bedrock-toolkit/studio/blob/8ee4841297a3c82d877a6d5f2e6c97ad4b22f946/docs/discovery.md) are preserved at their original revision.
 
-| Evidence | Desktop, 1440 × 960 | Mobile, 390 × 844 |
+| Rendered state | Desktop, 1440 × 960 | Mobile, 390 × 844 |
 | --- | --- | --- |
 | Landing, full page | [Desktop landing](review/landing-desktop.webp) | [Mobile landing](review/landing-mobile.webp) |
+| Technical field guide | [Desktop guide](review/guide-desktop.webp) | [Mobile guide](review/guide-mobile.webp) |
 | First-use viewport | [Desktop kit](review/kit-desktop.webp) | [Mobile kit](review/kit-mobile.webp) |
-| Kept quote and source, full page | [Desktop result](review/quote-desktop.webp) | [Mobile result](review/quote-mobile.webp) |
+| Kept quote and source | [Desktop result](review/quote-desktop.webp) | [Mobile result](review/quote-mobile.webp) |
 
-- **Layout.** Inspected desktop and mobile renders. The first render clipped the base brick and crowded its caption. Reframed the stack, feathered its contact shadow, opened headline spacing and shortened the supporting copy. Both pages and the result fit at widths of 320, 390, 700, 768, 1024 and 1440 CSS pixels.
-- **Interaction.** Navigated from the landing page to the kit, opened the method explanation, ran both samples and checked all four turns per sample. Verified that the multiline participant turn matched the kept quote, selecting a second turn replaced the first, and changing samples, resetting and reloading cleared the result. Browser logs showed zero console or page errors and zero failed asset responses.
-- **Accessibility.** Exercised the skip link, visible keyboard focus, disclosure, run, keep, return-to-source and reset with reduced motion enabled. The result heading receives focus after running and the quote heading after keeping. Primary controls are at least 44 CSS pixels high. Axe-core 4.10.3 reported zero violations for the WCAG 2 A/AA and 2.1 A/AA rule tags on both target sizes across landing, initial kit and selected quote. Main body copy measured 7.42:1 on paper and white button text 7.04:1 on cobalt. Assistive-technology testing and physical-device testing remain open.
-- **Privacy and load.** The cold landing page loaded approximately 166 KiB of uncompressed response bodies. The only requests were same-origin static GETs. Running the split, selecting or replacing a quote, returning to context and resetting made zero additional requests. Cookies, local/session storage, IndexedDB, Cache Storage and service worker registrations were empty. Hosting still requires ordinary requests for page assets. [Privacy boundary and document policy](../site/preview/index.html)
-- **Publication.** Pages is configured for Actions and its deployment environment allows only `main`. The branch is ready for review. Merging the site and workflow into `main` triggers publication of `site/` to the [intended Pages address](https://bedrock-toolkit.github.io/studio/). At review time that address returned HTTP 404. Verification of the public URL and deployed privacy behaviour remains pending. [Workflow](../.github/workflows/pages.yml)
+- **Layout and copy.** Inspected desktop and mobile renders. Shortened the calls to action to fit the 390 px layout, widened the final brick to fit its label, and removed a sentence that duplicated the tool examples in the adjacent figure. Checked all three pages at widths of 320, 390, 700, 768, 1024 and 1440 CSS pixels without horizontal overflow.
+- **Animation.** Checked the input, split and return phases in a motion-enabled browser, including keyboard replay and switching to reduced motion during playback. A pass finishes within 4.5 seconds. The reduced-motion setting shows a static diagram. The same illustration and navigation are available with JavaScript disabled. [Rendered flow](review/interview-flow.webp)
+- **Interaction and privacy.** Followed the field-guide link, refreshed its URL, navigated to the evidence section and opened the kit. Ran both samples, checked multiline quotes and source attribution, and exercised source return, replacement, reset, switching and reload. All page and asset requests were same-origin GETs. Replay and kit interactions added zero requests. The kit left cookies, local/session storage, IndexedDB, Cache Storage and service worker registrations empty. The browser reported zero console errors, page errors or failed asset responses during the tested navigation.
+- **Accessibility and load.** Exercised keyboard focus and the skip link. Axe-core 4.10.3 reported zero violations for its WCAG 2 A/AA and 2.1 A/AA tags on the landing page, guide, initial kit and selected quote at the two screenshot sizes. A cold landing loaded about 178 KiB of uncompressed response bodies in Chromium. Screen-reader sessions, physical-device testing and participant comprehension remain outstanding.
+- **Publication.** The first version deployed to the [public Pages site](https://bedrock-toolkit.github.io/studio/). At review time GitHub permitted only `main` to deploy to Pages. Merging this revision into `main` triggers the existing [workflow](../.github/workflows/pages.yml). Verify the updated headline and `/studio/field-guide/` after publication.
 
-## First participant sessions
+## Test with researchers and designers
 
-Recruit UX researchers and designers who have handled interview material recently. Use the same fictional sample for each session. Keep observation notes outside the public repository. Seek permission for any recording or verbatim attribution.
+1. Show the landing page for five seconds and hide it. Ask “What was that? Who was it for? What would you expect to be able to do?”
+2. Ask about the last study in which they used more than one tool. Follow one actual handoff. What moved? What changed? How did they check the result? Allow “nothing was difficult” as an answer.
+3. Reopen the site and let the person explore. Record their first action, where they hesitate and what they think the animated lines represent. Ask which parts they believe they could use today. Distinguish spontaneous actions from prompted ones.
+4. Ask them to keep a quote and find its source. Ask which method, if any, they would swap into their last study and what would make a connection unacceptable. Listen for data-handling constraints, missing evidence, incompatible formats and work they prefer to do themselves.
 
-1. Show the landing page for five seconds, hide it, and ask “What was that? Who was it for? What would you expect to be able to do?” Record their own words before explaining the idea.
-2. Ask “Tell me about the last interview you worked on. What happened after it ended?” Follow the actual sequence, tools, handoffs, rework and consequences. Find out which steps they deliberately do by hand.
-3. Reopen the page. Invite them to explore without coaching. Observe their first action, where they hesitate, what they expect a brick to do and whether they keep a quote. If needed, separately prompt “Can you find the conversation that quote came from?” Distinguish prompted from spontaneous success.
-4. Ask “What do you think happened to the text? Where did it go? What, if anything, would you want to do next?” Explore which step would earn a place in their last real workflow and what would rule it out.
-
-Compare unaided descriptions, concrete prior behaviour and observed choices across sessions. If people understand the promise but their recent work contains little sorting friction, revisit the use case. If the task matters but people expect automatic interpretation or a freeform builder, revisit the copy and illustration. Participant validation is outstanding.
+Compare their descriptions and behaviour with their recent practice. If visitors remember only interview analysis, revisit the balance between the hero and the broader toolkit story. Keep research notes outside the public repository unless anonymised and explicitly authorised.
