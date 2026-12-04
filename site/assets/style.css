@@ -606,13 +606,11 @@ blockquote {
 .brick .face {
   fill: var(--plastic);
 }
-.brick .top,
-.brick .peg {
+.brick .top {
   fill: var(--cap);
 }
 .brick path.side,
 .brick path.top,
-.brick path.peg,
 .brick rect.face {
   stroke: #414738;
   stroke-width: 1.15;
@@ -627,11 +625,6 @@ blockquote {
   --plastic: #ff9a78;
   --cap: #ffc2aa;
   --edge: #d97758;
-}
-.brick.parent {
-  --plastic: #d6e98d;
-  --edge: #9eb65f;
-  --cap: #edf9b3;
 }
 .brick.output {
   --plastic: #394bc4;
@@ -976,13 +969,33 @@ blockquote {
     font-size: 16.25px;
   }
 }
-.brick.parent .cutaway {
-  fill: #f3f5e6;
-  stroke: #91a16b;
+.tower-shadow {
+  fill: #34392c;
+  opacity: 0.13;
+}
+.peg-wall,
+.peg-cap {
+  stroke: #414738;
   stroke-width: 1;
 }
-.brick.parent .case-title {
-  font-size: 19px;
+.peg-wall {
+  fill: var(--edge);
+}
+.peg-cap {
+  fill: var(--cap);
+}
+.tower-flag path {
+  stroke: #414738;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.tower-flag path:last-child {
+  fill: var(--coral);
+}
+.tower-title {
+  fill: var(--ink);
+  font: 720 20px var(--display);
+  letter-spacing: -0.035em;
 }
 .method-record dt {
   flex-basis: 9rem;
