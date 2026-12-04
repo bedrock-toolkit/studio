@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Interview kit — Brickbox</title>
+    <meta
+      name="description"
+      content="Try a synthetic transcript, split speaker turns and keep a quote in context."
+    />
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap mast">
+      <a class="brand" href="../" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      >
+      <nav aria-label="Main"><a href="../">Back to the idea</a></nav>
+    </header>
+    <main id="main" class="workspace wrap">
+      <p class="eyebrow">
+        <span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span>Brickbox preview
+      </p>
+      <h1>The interview kit<span>.</span></h1>
+      <p class="section-intro">
+        Turn a transcript into a quote worth revisiting. You choose the words to keep.
+      </p>
+      <noscript><p>Enable JavaScript to run the interview kit in your browser.</p></noscript>
+      <section class="bench" aria-labelledby="bench-title">
+        <div class="bench-head">
+          <div class="chip coral">
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 5h18M3 12h18M3 19h12" />
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">Starting material</p>
+            <h2 id="bench-title">Sample transcript</h2>
+          </div>
+        </div>
+        <label for="sample">Choose a fictional interview</label
+        ><select id="sample">
+          <option value="travel">Finding the platform</option>
+          <option value="library">Picking up a library hold</option>
+        </select>
+        <pre id="original" tabindex="0" aria-label="Original transcript"></pre>
+        <details>
+          <summary>What does this brick do?</summary>
+          <p>
+            It reads the sample’s timestamp and speaker label at the start of each turn, then
+            attaches any continuation lines. It keeps the original wording. You choose which quotes
+            deserve a closer look.
+          </p>
+        </details>
+        <div class="run-row">
+          <button type="button" class="button" id="run">
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1m-1 7h1" /></svg
+            >Split speaker turns</button
+          ><button type="button" class="quiet" id="reset" hidden>
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 10a9 9 0 1 1 1 8M3 4v6h6" /></svg
+            >Reset kit
+          </button>
+        </div>
+      </section>
+      <p id="status" role="status" class="status"></p>
+      <section class="bench" id="results" aria-labelledby="result-title" hidden>
+        <div class="bench-head">
+          <div class="chip lime">
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1m-1 7h1" />
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">Split turns</p>
+            <h2 id="result-title" tabindex="-1">Review the conversation</h2>
+          </div>
+        </div>
+        <p>Keep one turn to make a quote card.</p>
+        <ol class="turns" id="turns"></ol>
+      </section>
+      <section id="quote-panel" class="bench" hidden aria-labelledby="quote-title">
+        <div class="bench-head">
+          <div class="chip blue">
+            <svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M10 5H3v8h4c0 3-2 4-4 5m18-13h-7v8h4c0 3-2 4-4 5" />
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">Review quotes</p>
+            <h2 id="quote-title" tabindex="-1">Your selected quote</h2>
+          </div>
+        </div>
+        <blockquote id="quote"></blockquote>
+        <p id="citation" class="citation"></p>
+        <button class="underlink" id="context" type="button">Return to source turn</button>
+      </section>
+      <p class="privacy">
+        <svg
+          class="icon"
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="4" y="10" width="16" height="12" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg
+        ><span
+          >This kit runs on bundled, synthetic text. Your choices stay in this tab and clear on
+          reload.</span
+        >
+      </p>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="../" aria-label="Brickbox home"
+        ><svg class="mark" aria-hidden="true" viewBox="0 0 42 39">
+          <g fill="currentColor">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g></svg
+        >Brickbox</a
+      ><span>An open research toolkit in the making.</span
+      ><a href="https://github.com/bedrock-toolkit/studio">View source</a>
+    </footer>
+    <script type="module" src="./kit.js"></script>
+  </body>
+</html>
