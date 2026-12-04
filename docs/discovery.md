@@ -14,6 +14,21 @@ The technical field guide starts with the working speaker-turn method and follow
 
 The visitor can split one of two fictional transcripts into turns, keep a quote with its speaker and timestamp, return to its source, change the selection, switch samples, or reset. The code recognises the samples’ timestamp and speaker convention and attaches continuation lines. Running the split is the first meaningful action. Selecting a quote and finding it again tests whether the retained context is useful. Video analysis, external tool connections, automatic compatibility checks and saving custom bricks remain concept features. [Working kit](../site/preview/) · [Implementation](../site/preview/kit.js)
 
+## Closing panel and accessibility review
+
+The closing panel repeats the hero’s five method bricks as a flat drawing. Both illustrations use the same face colours, outline rule and method icons. The headline now introduces the product directly, and the supporting copy identifies its audience. “Try the kit” is the only filled action on the landing page. It opens the working two-step sample from either end of the page.
+
+Checked [this revision](https://github.com/bedrock-toolkit/studio/commit/7290e8a) in Chromium at 390 × 844 and 1440 × 960 using the GitHub Pages path. [Mobile landing](review/landing-mobile.webp) · [Desktop landing](review/landing-desktop.webp) · [Mobile in grayscale](review/landing-grayscale.webp)
+
+| Check | Result |
+| --- | --- |
+| First screen and phone layout | The headline, benefit and primary button fit before the first scroll at both sizes. On mobile the hero button measured 153 × 52 CSS pixels. Every visible interactive target measured at least 44 × 44 pixels, and the landing page, guide and kit had no horizontal overflow. |
+| Readability and grayscale | The step descriptions render at 17px with 15.08:1 contrast. White on the blue primary button measured 7.04:1. The lowest measured text contrast across the tested pages and kit states was 5.76:1. Method icons, labels, arrows and button shapes remain legible in grayscale. A kept quote changes its button text. |
+| Keyboard | Pressed Tab through every visible link and control on the landing page, in the guide, and in the kit before splitting, after splitting and after keeping a quote. Each control displayed a visible focus outline. Axe-core 4.10.3 reported zero violations for its WCAG 2 A/AA and 2.1 A/AA rules in those views. |
+| Empty and error states | Checked initial guidance, switching samples, preserving a quote’s source and resetting. Simulated empty and unlabelled transcripts. The kit preserved the source and displayed recovery instructions. Disabling JavaScript or blocking the kit script displayed a reload message. |
+
+The kit uses bundled, read-only interviews and has no form submission to test. Mobile checks used a simulated viewport. Five-second comprehension with researchers, physical-device use and screen-reader testing remain open.
+
 ## Rendered and functional review
 
 The full-site checks below were run on [revision e1b7818](https://github.com/bedrock-toolkit/studio/commit/e1b7818063b83d9c18b3c8d48e4f57b840d3f484) on 4 December 2026 in Chromium 156.0.8078.79 on a local static server using the Pages base path `/studio/`. The [earlier design and review](https://github.com/bedrock-toolkit/studio/blob/8ee4841297a3c82d877a6d5f2e6c97ad4b22f946/docs/discovery.md) are preserved at their original revision.
