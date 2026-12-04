@@ -10,7 +10,7 @@
     <title>Inside a research brick — Brickbox field guide</title>
     <meta
       name="description"
-      content="How methods could connect, where evidence comes from, and how the working browser kit processes its sample."
+      content="What a research brick contains, how methods connect and how a researcher could reuse a composition."
     />
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
@@ -51,48 +51,69 @@
         <p class="eyebrow">Technical field guide</p>
         <h1>Inside a <em>research brick.</em></h1>
         <p class="section-intro">
-          A brick pairs an operation with enough information to decide when to use it and how to
-          check its result.
+          A brick is a research method. It takes material you already have, applies a procedure you
+          can inspect, and returns something you can work with. A method made from several bricks is
+          itself a brick.
         </p>
       </div>
       <div class="guide-grid">
         <nav aria-label="On this page">
-          <a href="#working">The working kit</a><a href="#contract">Connecting methods</a
-          ><a href="#trace">Following the evidence</a><a href="#review">Checking a method</a>
+          <a href="#working">One method</a><a href="#contract">Connections</a
+          ><a href="#compose">Compositions</a><a href="#starters">Starter flows</a
+          ><a href="#review">Evidence</a>
         </nav>
         <div>
           <section id="working">
-            <h2>What runs today</h2>
+            <h2>Inside one brick</h2>
             <p>
-              The interview kit loads two fictional transcripts and a small JavaScript module. When
-              you select <strong>Split speaker turns</strong>, the module reads each timestamp and
-              speaker label. A line without a new label stays with the preceding turn.
+              Take <strong>Split speaker turns</strong> in the working kit. Its job is to make each
+              contribution in a transcript available for review.
             </p>
-            <figure class="specimen">
-              <figcaption>One turn in the sample</figcaption>
-              <pre>
-[00:05] Participant: I take a screenshot so I can find the platform again.
-Sometimes the signal drops halfway down the stairs.</pre
-              >
+            <figure class="specimen method-record">
+              <figcaption>Split speaker turns · working example</figcaption>
               <dl>
                 <div>
-                  <dt>Source</dt>
-                  <dd>Finding the platform · 00:05</dd>
+                  <dt>Input</dt>
+                  <dd>
+                    A bundled transcript with lines beginning like
+                    <code>[00:05] Participant:</code>.
+                  </dd>
                 </div>
                 <div>
-                  <dt>Speaker</dt>
-                  <dd>Participant</dd>
+                  <dt>Procedure</dt>
+                  <dd>
+                    Start a turn at each timestamp and speaker label. Keep continuation lines with
+                    the same speaker.
+                  </dd>
                 </div>
                 <div>
-                  <dt>Kept text</dt>
-                  <dd>Both sentences, in their original order</dd>
+                  <dt>Output</dt>
+                  <dd>
+                    An ordered list of turns, each carrying the speaker, timestamp and original
+                    words.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Settings &amp; execution</dt>
+                  <dd>
+                    The browser runs a fixed JavaScript rule locally. It needs no model, service or
+                    adjustable threshold.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Limits &amp; checks</dt>
+                  <dd>
+                    The rule relies on the labels already in the sample. You can compare every turn
+                    with its source line. Speaker identification from audio would require a
+                    different method.
+                  </dd>
                 </div>
               </dl>
             </figure>
             <p>
-              Keeping a quote copies the selected turn into a card and retains a way back to its
-              place in the conversation. These operations run in tab memory. Reloading clears the
-              selection. The kit accepts only the bundled samples.
+              In the proposed toolkit, a brick would carry its instructions or code alongside a
+              method record: who made it, which version you are using, what supports the method and
+              how that implementation was tested.
             </p>
             <p class="guide-links">
               <a href="../preview/">Open the working kit</a
@@ -102,54 +123,94 @@ Sometimes the signal drops halfway down the stairs.</pre
             </p>
           </section>
           <section id="contract">
-            <h2>How methods could connect</h2>
+            <h2>Connect two bricks</h2>
             <p>
-              A brick would declare its inputs, outputs, settings and dependencies. A pitch-tracing
-              method might take timed audio and return a series of pitch measurements. A comparison
-              brick could use that series if its units and time reference match.
+              A connection passes the output of one method to the input of another. In the kit, the
+              quote-review step takes a turn from the splitter. When you select the participant’s
+              turn at <strong>00:05</strong>, its words, speaker and timestamp travel together to
+              the quote card.
             </p>
             <p>
-              A group of compatible steps could expose its own inputs and outputs as a reusable
-              brick. Automatic matching, a shared runner and connections to external research tools
-              are still proposals. A method that sends data to a service would need to make that
-              destination explicit.
+              To make a new connection, check what the next method expects. A method that cuts audio
+              clips needs both a start and an end time. The splitter supplies only a start. You
+              would need another source for the end time before those bricks could fit.
             </p>
           </section>
-          <section id="trace">
-            <h2>Follow a result to its source</h2>
+          <section id="compose">
+            <h2>Use several methods as one brick</h2>
             <p>
-              In the concept flow, words, pitch changes, screenshots and visible gestures would
-              share a clock. Selecting a gesture annotation could reopen the same moment in the
-              recording beside the transcript. A question-review brick could flag “You found that
-              easy, right?” so the interviewer could check whether the wording steered the answer.
+              The green case on the landing page is a cutaway of
+              <strong>Interview analysis</strong>. From outside, it takes one video and returns
+              evidence tied to moments in that interview. Inside, five methods contribute different
+              views of the same material.
             </p>
             <p>
-              Each result would identify the source version, time interval, method version and
-              settings used. The researcher could revisit the observation and record a different
-              interpretation. A shift in pitch alone cannot establish what a participant felt.
+              Transcription returns words. Intonation analysis returns pitch measurements. A
+              reviewer could open a timestamp to compare both with a still frame, a gesture
+              annotation and the wording of the question. Keeping the methods together as one brick
+              would let another study reuse that arrangement.
             </p>
+            <p class="guide-links">
+              <a href="../#workflow">See inside the interview-analysis brick</a>
+            </p>
+          </section>
+          <section id="starters">
+            <h2>Start with a composition</h2>
             <p>
-              Web Annotation offers a way to identify a passage or media fragment. PROV-O describes
-              how an activity used one resource to produce another. Both are candidate conventions
-              for those links.
+              A future Brickbox interface could offer pre-arranged methods that you could open,
+              adapt and use as a single brick. One possible starting point is a
+              <strong>grounded-theory study using qualitative interviews</strong>.
+            </p>
+            <dl class="study-steps">
+              <div>
+                <dt>Code an incident</dt>
+                <dd>
+                  In the fictional train interview, the participant takes a screenshot of the
+                  platform information. You might code that action as <em>keeping a backup</em> and
+                  attach the passage.
+                </dd>
+              </div>
+              <div>
+                <dt>Compare incidents</dt>
+                <dd>
+                  Suppose another traveller writes a platform number on a ticket. Does the same code
+                  fit? Reopen both excerpts before deciding what they have in common.
+                </dd>
+              </div>
+              <div>
+                <dt>Write a memo and return</dt>
+                <dd>
+                  You might ask whether the backup is about losing the signal or forgetting the
+                  number. That memo gives you a question for the next interview and a reason to
+                  revisit earlier codes.
+                </dd>
+              </div>
+            </dl>
+            <p>
+              The researcher makes the comparisons, revises categories and directs further sampling.
+              This is an illustrative starting arrangement. The browser preview currently runs the
+              fixed transcript-and-quote kit.
+            </p>
+          </section>
+          <section id="review">
+            <h2>Check the method and its result</h2>
+            <p>
+              For a methodological claim, ask which source passage supports it and where it applies.
+              For an implementation, ask which version ran, on what material, and how its result
+              compared with the expected one. A composed brick also needs a check from original
+              input to final result: a timestamp can change units at a handoff even if each step
+              works on its own.
+            </p>
+            <h3 id="trace">Follow the evidence back</h3>
+            <p>
+              A result should retain the source version and passage or time interval, plus the
+              method version and settings that produced it. Web Annotation and PROV-O offer ways to
+              describe those links. In the working kit you can already return from a kept quote to
+              the speaker turn it came from.
             </p>
             <p class="guide-links">
               <a href="https://www.w3.org/TR/annotation-model/">Web Annotation</a
               ><a href="https://www.w3.org/TR/prov-o/">PROV-O</a>
-            </p>
-          </section>
-          <section id="review">
-            <h2>What makes a method credible?</h2>
-            <p>
-              A method record would link a specific claim to the passage that supports it. An
-              implementation record would say which version ran on which inputs, what result was
-              expected and where it fell short.
-            </p>
-            <p>
-              Consider a brick that finds gaps between speech labels. A synthetic example can check
-              that it calculates the interval correctly. To call the interval a pause in
-              conversation, a researcher would also need to check what the labels covered in the
-              recording.
             </p>
           </section>
         </div>

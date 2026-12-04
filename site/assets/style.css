@@ -976,3 +976,36 @@ blockquote {
     font-size: 16.25px;
   }
 }
+.brick.parent .cutaway {
+  fill: #f3f5e6;
+  stroke: #91a16b;
+  stroke-width: 1;
+}
+.brick.parent .case-title {
+  font-size: 19px;
+}
+.method-record dt {
+  flex-basis: 9rem;
+}
+.study-steps {
+  border-left: 3px solid var(--lime);
+  padding-left: 1rem;
+  margin-block: 1.15rem;
+}
+.study-steps div + div {
+  margin-top: 0.8rem;
+}
+.study-steps dt {
+  font-weight: 700;
+}
+.study-steps dd {
+  margin: 0.15rem 0 0;
+}
+@media (max-width: 700px) {
+  .method-record dl div {
+    display: block;
+  }
+  .method-record dd {
+    margin-top: 0.15rem;
+  }
+}
