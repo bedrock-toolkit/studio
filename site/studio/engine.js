@@ -316,7 +316,7 @@ export function createStudio() {
     });
   }
   function restoreHistory(entries) {
-    if (!Array.isArray(entries)) throw new Error("The earlier layers could not be opened.");
+    if (!Array.isArray(entries)) throw new Error("The earlier results could not be opened.");
     const restored = new Map();
     for (const entry of entries) {
       if (!entry || !methods.has(entry.skillId) || !named(entry.id) || !named(entry.nodeId) ||
@@ -324,7 +324,7 @@ export function createStudio() {
           entry.artifact?.type !== method(entry.skillId).output || entry.id !== entry.artifact?.id ||
           entry.id !== entry.artifact?.provenance?.["@id"] ||
           entry.fromId !== entry.artifact?.provenance?.["prov:wasDerivedFrom"]?.["@id"] ||
-          nodes.some(n => n.output?.id === entry.id)) throw new Error("An earlier layer has an invalid source.");
+          nodes.some(n => n.output?.id === entry.id)) throw new Error("An earlier result refers to a source that could not be read.");
       checkArtifact(entry.artifact);
       restored.set(entry.id, entry);
     }

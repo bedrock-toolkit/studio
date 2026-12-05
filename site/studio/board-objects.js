@@ -8,6 +8,9 @@ const kinds = {
   section: "Section",
   utility: "Study tool",
 };
+export function boardObjectKind(item) {
+  return kinds[item.kind];
+}
 const tools = {
   study: { name: "Study book", symbol: "book" },
   goal: { name: "Research goal", symbol: "inspect" },
@@ -199,6 +202,7 @@ function editor({
   closeDialog,
   changed = () => {},
   moveSection,
+  layoutOnly = false,
 }) {
   if (!Object.hasOwn(kinds, kind)) throw new Error("Choose an object to place on the board.");
   const board = study.board;
@@ -213,7 +217,7 @@ function editor({
   const read = {};
   let preferredFocus;
   let imageFile;
-  if (kind === "note" || kind === "text" || kind === "title" || kind === "section") {
+  if (!layoutOnly && ["note", "text", "title", "section"].includes(kind)) {
     const heading = kind === "section" || kind === "title";
     const key = heading ? "title" : "text";
     const control = el(heading ? "input" : "textarea");
@@ -230,7 +234,7 @@ function editor({
     form.append(field(caption, control));
     preferredFocus = control;
   }
-  if (kind === "note" || kind === "section") {
+  if ((!layoutOnly && kind === "note") || kind === "section") {
     const choice = palette(item?.color || (kind === "section" ? "sky" : "gold"));
     form.append(choice.element);
     read.color = choice.read;
@@ -273,7 +277,7 @@ function editor({
   submit.type = "submit";
   const controls = el("div", "board-object-controls");
   controls.append(submit, action("Cancel", "plain", closeDialog));
-  if (item)
+  if (item && !layoutOnly)
     controls.append(
       action("Remove from board", "plain board-object-remove", () => {
         if (study.board !== board || !removeItem(board, item.id)) return;
@@ -282,8 +286,10 @@ function editor({
         changed(item, { action: "remove" });
       }),
     );
-  form.append(layout.node, issue, controls);
-  const dialogTitle = (item ? "Edit " : "Add ") + kinds[kind].toLowerCase();
+  form.append(layoutOnly ? layout.node.querySelector(".board-object-coordinates") : layout.node, issue, controls);
+  const dialogTitle = layoutOnly
+    ? kind === "section" ? "Section layout" : "Size and position"
+    : (item ? "Edit " : "Add ") + kinds[kind].toLowerCase();
   openDialog(dialogTitle, form);
   preferredFocus?.focus({ preventScroll: true });
   form.addEventListener("submit", async (event) => {

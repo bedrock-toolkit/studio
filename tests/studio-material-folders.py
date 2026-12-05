@@ -82,12 +82,27 @@ def exercise(page, media):
         {"name": "field.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 fixture document"},
     ])
     page.wait_for_function("session.first.kit.sources.size===8")
+    folder.get_by_label("More actions for station.mp4 (2)",exact=True).click()
     page.get_by_role("button", name="Connect station.mp4 (2)", exact=True).click()
     assert page.evaluate("picked.startsWith('video-')")
     page.get_by_role("button", name="Open diagram.webp").click()
     page.wait_for_function("document.querySelector('.material-preview img')?.naturalWidth > 0")
+    folder.get_by_label("More actions for field.pdf",exact=True).click()
     assert folder.get_by_role("button", name="Download field.pdf").is_visible()
     assert page.evaluate("session.first.kit.artifact(session.split.id).id===session.output.id")
+    # Old kits sometimes also exposed a historical result as a named input.
+    assert page.evaluate("""async () => {
+      const {interviewArtifacts,provenanceGraph}=await import('../layers-ui.js');
+      const {first,output,split}=session;
+      const archived={id:output.id,nodeId:split.id,skillId:'turns',artifact:output};
+      const historical={kit:{nodes:[],history:new Map([[archived.id,archived]]),
+        sources:new Map([...first.kit.sources,['earlier-turns',{...output,id:'earlier-turns'}]])}};
+      const entries=interviewArtifacts(historical);
+      const matches=entries.filter(e=>e.canonical===output.id);
+      return matches.length===1 && matches[0].kind==='result' && matches[0].earlier &&
+        matches[0].inputId==='earlier-turns' && provenanceGraph(entries,matches[0])['@graph'][0]['@id']===
+        first.kit.sources.get('transcript').provenance['@id'];
+    }""")
     # Batch errors retain the current folder and don't consume the valid first entry.
     page.evaluate(DROP, [".material-folder", [transfer("good.txt","text/plain",b"OK"),
                           transfer("bad.vtt","text/vtt",b"WEBVTT\n\nno times")]])
@@ -147,6 +162,7 @@ def live_board(page, media):
     panel = page.locator(".material-folder")
     # File reading is asynchronous. Opening a folder immediately after dropping
     # should include the new files, even if its first render was earlier.
+    panel.get_by_label("More actions for second-session.mp4 (2)",exact=True).click()
     connect = panel.get_by_role("button", name="Connect second-session.mp4 (2)",exact=True)
     connect.wait_for(timeout=4000)
     second_id = connect.locator("xpath=ancestor::li").get_attribute("data-source")
@@ -167,6 +183,51 @@ def live_board(page, media):
     assert len(matched)==1 and siblings[0]["id"]!=second_id
 
 
+def earlier_evidence(page):
+    from board_controls import method_items, run_folder
+    from playwright.sync_api import expect
+
+    folder = page.locator('[data-material-drop="folder"]').first
+    run_folder(page)
+    turns = method_items(page, "turns").first
+    questions = method_items(page, "questions").first
+    expect(questions.locator(".flow-state")).to_have_text("Done")
+    # Capture the original canonical turn set, then replace it with a new run.
+    desk = page.locator("#workspace-dialog")
+    folder.press("Enter")
+    turn_row = desk.locator(".material-entry").filter(has=page.get_by_role("button", name="Open Speaker turns"))
+    original_turns = turn_row.get_attribute("data-result")
+    page.keyboard.press("Escape")
+    turns.press("Shift+F10")
+    page.get_by_role("menuitem",name="Rerun this brick…").click()
+    page.locator("#dialog").get_by_role("button",name="Rerun this brick",exact=True).click()
+    expect(questions.locator(".flow-state")).to_have_text("Ready")
+    folder.press("Enter")
+    desk.locator(".folder-history summary").first.click()
+    desk.locator(".folder-history").get_by_role("button",name="Open Question notes",exact=True).click()
+    expect(desk.get_by_text("Earlier result · Version 1",exact=True)).to_be_visible()
+    desk.get_by_role("button",name="Speaker turns",exact=True).click()
+    expect(desk.get_by_text("Earlier result · Version 1",exact=True)).to_be_visible()
+    desk.get_by_text("Result details",exact=True).click()
+    with page.expect_download() as downloaded:
+        desk.get_by_role("button",name="Download history (.jsonld)",exact=True).click()
+    graph = json.loads(downloaded.value.path().read_text())["@graph"]
+    assert graph[-1]["@id"] == original_turns
+    assert graph[-1]["prov:wasDerivedFrom"]["@id"] == graph[-2]["@id"]
+    assert graph[-2]["prov:wasDerivedFrom"]["@id"] == graph[-3]["@id"]
+    desk.get_by_role("button",name="station-interview.vtt",exact=True).click()
+    expect(desk.get_by_text("I checked the board. It said platform four.",exact=True)).to_be_visible()
+    desk.locator(".rv-turn").nth(1).click()
+    video = desk.locator("video")
+    expect(video).to_be_visible()
+    video.evaluate("async e=>{if(e.readyState<1)await new Promise(r=>e.addEventListener('loadedmetadata',r,{once:true}))}")
+    assert abs(video.evaluate("e=>e.currentTime") - 2.285) < .02
+    assert desk.evaluate("d=>d.scrollWidth <= d.clientWidth + 1")
+    desk.get_by_role("button",name="Back to station-interview.vtt",exact=True).click()
+    expect(desk.locator(".rv-turn")).to_have_count(4)
+
+
+
 def main():
     directory = Path(__file__).resolve().parents[1] / "site"
     handler = partial(StaticSite, directory=str(directory))
@@ -182,6 +243,9 @@ def main():
             exercise(page, clip.read_bytes())
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
             live_board(page, clip.read_bytes())
+            history = browser.new_page(viewport={"width":390,"height":844})
+            history.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            earlier_evidence(history)
             browser.close()
         server.shutdown()
     print("Folder picker/drop, two identically named MP4s, exact-source branching, caption originals, image preview, error recovery and ZIP round-trip passed.")

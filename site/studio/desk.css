@@ -13,6 +13,9 @@
   background: rgb(27 30 25 / 0.48);
 }
 .workspace-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -26,9 +29,15 @@
   letter-spacing: -0.05em;
   overflow-wrap: anywhere;
 }
-.workspace-back {
-  white-space: nowrap;
-  min-height: 44px;
+.workspace-close {
+  flex: 0 0 44px;
+}
+.workspace-close svg {
+  width: 20px;
+  height: 20px;
+}
+.workspace-head h2:focus {
+  outline: none;
 }
 .workspace-body {
   padding: clamp(12px, 2.4vw, 27px);
@@ -104,6 +113,10 @@
 .view-editor .button {
   width: fit-content;
 }
+.view-brick > .details,
+.desk-content > .details {
+  margin-top: 16px;
+}
 .view-tools {
   margin: 18px 0 0;
   display: flex;
@@ -119,9 +132,6 @@
   }
   .workspace-head {
     padding: 9px 13px;
-  }
-  .workspace-back {
-    font-size: 14px;
   }
   #desk-bricks {
     gap: 9px;

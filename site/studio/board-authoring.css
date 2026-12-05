@@ -142,9 +142,6 @@
 .board-author-instruction button:hover {
   background: #eeeee5;
 }
-.board-inline-tools button:last-child {
-  color: #283e92;
-}
 .board-note-palette,
 .board-author-instruction {
   position: absolute;

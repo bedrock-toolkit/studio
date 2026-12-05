@@ -40,7 +40,7 @@
 }
 .flow-name,
 .flow-implementation,
-.flow-state {
+.flow-status-line {
   grid-column: 2;
   min-width: 0;
 }
@@ -66,9 +66,22 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 3px;
   color: #3d4739;
-  font: 620 11.5px/1.22 var(--body);
+}
+.flow-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 5px;
+  margin-top: 3px;
+  font: 620 12px/1.3 var(--body);
+}
+.flow-review-setting {
+  color: #343c30;
+  font-weight: 500;
+}
+.flow-review-setting::before {
+  content: "· ";
 }
 .flow-state svg {
   width: 13px;
@@ -109,6 +122,57 @@
   }
 }
 
+/* A slip protrudes from the brick when it holds a real file or result.
+   The larger transparent target leaves the face, ports and run button free. */
+.brick-file-pile {
+  position: absolute;
+  z-index: 3;
+  right: 18px;
+  top: calc(100% + 6px);
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  min-width: max(45px, calc(45px / var(--board-zoom, 1)));
+  min-height: max(45px, calc(45px / var(--board-zoom, 1)));
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #333a31;
+  cursor: pointer;
+}
+.brick-file-pile[hidden] { display: none; }
+.pile-sheet {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 23px;
+  padding: 2px 8px 2px 6px;
+  border: 1px solid #6c7267;
+  border-radius: 2px;
+  background: #fffffc;
+  font: 610 12px/1.2 var(--body);
+  white-space: nowrap;
+}
+.pile-sheet svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.brick-file-pile[data-depth="2"] .pile-sheet {
+  box-shadow: 2px 2px #e6e9e1, 3px 3px #767d6f;
+}
+.brick-file-pile[data-depth="3"] .pile-sheet {
+  box-shadow: 2px 2px #e6e9e1, 3px 3px #767d6f, 4px 4px #eff0ec, 5px 5px #767d6f;
+}
+#whiteboard .brick-file-pile:focus-visible { outline: none; }
+.brick-file-pile:is(:hover, :focus-visible) .pile-sheet {
+  outline: 2px solid #3549aa;
+  outline-offset: 2px;
+}
 /* The visible socket stays small. Its sibling button is keyboard and touch accessible. */
 .board-port {
   position: absolute;

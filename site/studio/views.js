@@ -596,7 +596,7 @@ function interviewReview(host, a, options) {
     const present = new Set(layers.map(key));
     const missing = a.value.layers.filter((layer) => !present.has(layer.id));
     if (missing.length)
-      host.append(hint("Unavailable layers: " + missing.map((layer) => layer.label).join(", ") + "."));
+      host.append(hint("This study is missing " + missing.map((layer) => layer.label).join(", ") + "."));
     return;
   }
   host.append(hint("The source for this saved review is unavailable."));
@@ -654,12 +654,14 @@ const renderers = new Map(
   }),
 );
 
-export function renderArtifact(artifact, options = {}) {
+export function renderArtifact(artifact, { hideHeading = false, ...options } = {}) {
   const type = term(artifact);
   const host = make("studio-artifact-view", "rv-card");
   host.dataset.type = type || "other";
   const bar = make("div", "rv-bar");
-  bar.append(make("h3", "", options.title || titles[type] || artifact.label || "Result"));
+  if (!hideHeading) {
+    bar.append(make("h3", "", options.title || titles[type] || artifact.label || "Result"));
+  }
   const detail = artifact.value?.engine;
   if (typeof detail === "string") bar.append(make("span", "", detail));
   if (options.clock && ["InterviewVideo", "AudioRecording"].includes(type)) {
@@ -667,7 +669,7 @@ export function renderArtifact(artifact, options = {}) {
     options.clock.watch((t) => (now.textContent = clockText(t)));
     bar.append(now);
   }
-  host.append(bar);
+  if (bar.childElementCount) host.append(bar);
   const render = renderers.get(type);
   if (render && artifact.value) render(host, artifact, options);
   else {
@@ -790,7 +792,7 @@ export function createEvidenceLayers(input, { artifacts = [], titleFor } = {}) {
   const panel = make("aside", "rv-evidence");
   panel.setAttribute("aria-label", "Related evidence");
   const picker = make("fieldset", "rv-layers");
-  picker.append(make("legend", "", "Evidence layers"));
+  picker.append(make("legend", "", "Show beside the transcript"));
   const grid = make("div", "rv-evidence-stack");
   const groups = new Map();
   for (const layer of layers) {
@@ -799,7 +801,7 @@ export function createEvidenceLayers(input, { artifacts = [], titleFor } = {}) {
   }
   const numbers = new Map();
   const updates = [];
-  const empty = hint("Select a layer to see it alongside the transcript.");
+  const empty = hint("Choose what you want to see beside the transcript.");
   function showEmpty() {
     empty.hidden = updates.some((toggle) => toggle.checked);
   }
@@ -844,7 +846,7 @@ export function attachEvidence(sheet, form, evidence, returnLabel) {
     focus?.focus({ preventScroll: true });
     section.scrollIntoView({ block: "start" });
   }
-  form.prepend(button("See evidence layers", () => goTo(evidence), "link-button coding-mobile-jump"));
+  form.prepend(button("Go to supporting material", () => goTo(evidence), "link-button coding-mobile-jump"));
   evidence.prepend(button(returnLabel, () => goTo(form), "link-button coding-mobile-jump"));
   sheet.classList.add("with-evidence");
   sheet.append(form, evidence);
@@ -899,11 +901,15 @@ function buildReview(groups, options) {
         ? createClock(source.value.duration)
         : null;
     const tools = make("fieldset", "rv-layers"),
-      legend = make("legend", "", "Show layers");
+      legend = make("legend", "", "Show in this review");
     tools.append(legend);
     const grid = make("div", "rv-layout");
     const intro = make("div", "rv-heading");
     intro.append(make("h3", "", source.label || titles[type] || "Source"));
+    const emptySelection = hint("Choose an item above to show it here.");
+    function showSelection() {
+      emptySelection.hidden = !!grid.querySelector(":scope > :not([hidden])");
+    }
     let seenWords = false;
     for (const a of sorted) {
       const name =
@@ -923,6 +929,7 @@ function buildReview(groups, options) {
         layer.hidden = !toggle.checked;
         toggle.addEventListener("change", () => {
           layer.hidden = !toggle.checked;
+          showSelection();
           if (!toggle.checked) {
             layer.querySelectorAll("audio,video").forEach((player) => player.pause());
             layer.release?.();
@@ -934,9 +941,18 @@ function buildReview(groups, options) {
       grid.append(layer);
     }
     body.replaceChildren(intro);
-    if (sorted.length > 1) body.append(tools);
-    if (sorted.length) body.append(grid);
-    else body.append(hint("This interview has no results for the selected panels yet."));
+    if (tools.querySelector("label")) {
+      const display = make("details", "rv-display");
+      const summary = make("summary", "", "View options");
+      display.append(summary, tools);
+      intro.append(display);
+    }
+    if (sorted.length) {
+      body.append(grid, emptySelection);
+      showSelection();
+    } else {
+      body.append(hint("No material matches this view yet. Edit the view or run a brick to add a result."));
+    }
     if (key(source) === options.startAt?.sourceId && timed(options.startAt?.time))
       clock?.seek(options.startAt.time);
     if (

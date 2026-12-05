@@ -13,12 +13,18 @@ export function createBoardMenu(viewport, commandsFor) {
     if (menu.hidden) return;
     menu.hidden = true;
     menu.replaceChildren();
+    if (returnTo.hasAttribute("aria-haspopup")) returnTo.setAttribute("aria-expanded", "false");
     if (restore) (returnTo.isConnected ? returnTo : viewport).focus({ preventScroll: true });
   }
-  function show(target, x, y, trigger) {
-    const commands = commandsFor(target, x, y);
+  function show(target, x, y, trigger, commands = commandsFor(target, x, y)) {
     if (!commands?.actions.length) return false;
+    if (!menu.hidden && returnTo === trigger && trigger?.hasAttribute("aria-haspopup")) {
+      close(true);
+      return false;
+    }
+    close();
     returnTo = trigger || target.closest(".board-item,.flow-disconnect") || viewport;
+    if (returnTo.hasAttribute("aria-haspopup")) returnTo.setAttribute("aria-expanded", "true");
     menu.setAttribute("aria-label", commands.title);
     const heading = document.createElement("div");
     heading.className = "board-menu-title";
@@ -32,6 +38,7 @@ export function createBoardMenu(viewport, commandsFor) {
       row.setAttribute("role", command.checked === undefined ? "menuitem" : "menuitemcheckbox");
       if (command.checked !== undefined) row.setAttribute("aria-checked", String(command.checked));
       row.textContent = command.label;
+      if (command.title) row.title = command.title;
       row.disabled = Boolean(command.disabled);
       if (command.destructive) row.className = "board-menu-remove";
       row.onclick = () => {
@@ -41,6 +48,11 @@ export function createBoardMenu(viewport, commandsFor) {
       menu.append(row);
     }
     menu.hidden = false;
+    if (trigger?.hasAttribute("aria-haspopup")) {
+      const box = trigger.getBoundingClientRect();
+      x = box.right - menu.offsetWidth;
+      y = box.top - menu.offsetHeight - 4;
+    }
     menu.style.left =
       Math.max(6, Math.min(x, document.documentElement.clientWidth - menu.offsetWidth - 6)) + "px";
     menu.style.top = Math.max(6, Math.min(y, window.innerHeight - menu.offsetHeight - 6)) + "px";
@@ -74,16 +86,13 @@ export function createBoardMenu(viewport, commandsFor) {
     const box = event.target.getBoundingClientRect();
     show(event.target, box.left + box.width / 2, box.top + box.height / 2, event.target);
   });
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!menu.contains(event.target)) close();
-    },
-    true,
-  );
-  document.addEventListener("focusin", (event) => {
-    if (!menu.contains(event.target)) close();
-  });
+  function closeOutside(event) {
+    if (menu.hidden || menu.contains(event.target)) return;
+    if (returnTo.hasAttribute("aria-haspopup") && returnTo.contains(event.target)) return;
+    close();
+  }
+  document.addEventListener("pointerdown", closeOutside, true);
+  document.addEventListener("focusin", closeOutside);
   menu.addEventListener("contextmenu", (event) => event.preventDefault());
   menu.addEventListener("keydown", (event) => {
     const rows = [...menu.querySelectorAll("button:enabled")];

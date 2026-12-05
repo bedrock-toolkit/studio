@@ -2,21 +2,27 @@
 
 Studio opens on a fictional station interview. The folder holds the original recording and captions. Follow the caption wire to the turn parser, then to the questions it found. The separate interview viewer opens the video and the words together. The yellow note poses a question about the example. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
 
+## Where the files go
+
+A folder holds what you brought to the interview. A brick keeps what it made. For example, **Split speaker turns** reads the captions and creates a list of who spoke when. **Review questions** reads that list. You can still open the recording, the captions and the list after the questions are ready.
+
+“Evidence layers” was the old name for these files, results and their history. A saved result remembers the exact file or result it used. This matters when you replace a transcript and later want to see which words you used for an earlier finding. [Portable study format](portable-layers.md)
+
 ## Working on the board
 
 | To do this | Use this interaction |
 | --- | --- |
 | Read or move a brick | Click its name to open it. Drag the card to move it. Selecting the card shows actions for that object. |
-| Run a method or interview | Use the play control on a method brick or select it and choose **Run brick**. It runs any missing prerequisites. A folder’s **Run flow** processes that interview. |
+| Run a method or interview | Choose **Run from here** on a method to run its connected steps. Studio prepares missing inputs, reuses finished results and pauses when a person needs to choose or check something. A folder’s **Run flow** processes that interview. Use **More actions → Rerun this brick…** when you need a fresh result. Studio tells you which later bricks will need to run again. |
 | Open the object menu | Right-click the object or focus it and press Shift+F10. Choose **Remove** to delete it. Removing a section leaves its contents in place. Removing an interview or a method asks for confirmation. On touchscreens, selecting an object shows its actions. |
 | Connect two methods | Drag between their round ports, or activate the output and then the input. When two files fit, pick the exact file. Right-click a wire and choose **Disconnect**, or use its cross button. |
-| Check a result | Select a processing brick and turn on **Review stop**. The next step waits for approval of that result. |
+| Check a result | Select a processing brick and choose **More actions → Pause for review**. The next step waits for approval of that result. |
 | Work on another interview | Add a folder from the left toolbar. Start it empty or copy another interview’s flow. Each folder and all of its bricks stay visible on the same canvas. |
-| Attach evidence | Drop files onto the intended folder or open it and choose files. Each recording and transcript has its own identity, including files with identical names. **Evidence layers** also shows earlier results. |
-| Annotate a process | Drag a coloured sticky from the palette and type on it. Choose **Text**, click the board and type, then switch to **Title** when needed. Draw a section by dragging between opposite corners and name it at the upper left. Move a section by its heading to carry the objects inside. Drag a selected section’s corner to resize its boundary. |
+| Attach evidence | Drop files onto the intended folder or open it and choose files. Each recording and transcript has its own identity, including files with identical names. Open the folder for its files and results. Click a file or result to see its contents. |
+| Annotate a process | Drag a coloured sticky from the palette and type on it. Choose **Text**, click the board and type, then switch to **Title** when needed. Typing saves automatically. Click elsewhere or press Escape to finish. Draw a section by dragging between opposite corners and name it at the upper left. Move a section by its heading to carry the objects inside. Drag a selected section’s corner to resize its boundary. |
 | Add a study tool | Open **Add a brick** and choose **Research goal**, **Study findings**, **Compare results** or **Study book**. The goal and findings belong to the study. Comparison operates on one interview’s evidence. |
 | Explore a large study | Drag empty space or hold Space and drag to pan. Turn the mouse wheel to zoom around the pointer. Pinch and the zoom buttons also change the scale. **Fit board** brings every object back into view. |
-| Use the keyboard | Tab to a brick. Enter opens it, Space selects it, and arrow keys move it. Shift increases the movement. Ports, wire removal, zoom and object actions also accept keyboard input. |
+| Use the keyboard | Tab to a brick. Enter opens it, Space selects it, and arrow keys move it. Shift increases the movement. Delete and Backspace remove a selected object. While editing text, they delete letters. Ports, wire removal, zoom and object actions also accept keyboard input. |
 | Take a copy | Click the board name, then **Study details and backups → Export study ZIP**. The board, its original files, research results and camera are included. |
 
 Dropping a PNG, JPEG or WebP on empty canvas creates a visible image. Dropping recordings, transcripts or documents there creates a new interview folder. Dropping onto an existing folder attaches the original files to that interview. Attaching a reference document keeps earlier analysis results intact. Researcher decisions and source revisions remain traceable. [Portable study format](portable-layers.md)
@@ -31,8 +37,9 @@ Positions belong to the study. Results and connections belong to individual inte
 
 ## What was checked
 
+- On the fictional station interview, running **Split speaker turns** also finished **Review questions**. One click on its paper showed the four speaking turns with their times. The source link opened the original captions. A separate rerun check followed an older question result back to its original turns, captions and recording, then opened the recording at the caption’s time. The folder and result fit at 390px. Automated WCAG A/AA checks on the board, open folder, result and library returned no violations at 1440px and 390px. [Pile and version checks](../tests/studio-file-piles.py) · [Finished flow](review/board-with-results.webp) · [Folder on a phone](review/folder-files-phone.webp) · [Result on a phone](review/brick-result-phone.webp)
 - A real secondary click opened the object menu. Keyboard checks covered Shift+F10, arrows, Escape and focus restoration. Disconnect kept the two bricks. Removing a section kept its contents. Removing the last interview, saving, reloading and adding a fresh folder kept the user’s other board objects. [Context menu on a 390px board](review/canvas-menu-phone.webp) · [Menu tests](../tests/studio-context-menu.py) · [Deletion and storage tests](../tests/studio-remove-interview.py)
-- The selected method ran its missing prerequisites, paused for approval and left sibling branches and other interviews alone. Tests also covered stopping and retrying a run after a simulated package download failure. [Scoped run and approval tests](../tests/studio-checkpoints.py)
+- Running from a method prepared its missing inputs, followed connected bricks, paused for approval and left unrelated branches and other interviews alone. Tests also covered stopping and retrying a run after a simulated package download failure. [Scoped run and approval tests](../tests/studio-checkpoints.py)
 
 - In Chromium 156, five named interview flows were visible at once. Two ran, the three others kept their previous state, and a reload restored the five folders and the camera. A ZIP export included all five graphs, their connections and the section. [Five-interview overview](review/canvas-five-interviews.webp) · [Wire and multi-interview tests](../tests/studio-connections.py)
 - Desktop and 390px checks covered dragging a brick by its face, opening it by its title, moving a section with its contents, two-finger pinch, mouse wheel zoom, keyboard positioning, image replacement and restored layouts. Automated WCAG A/AA scans of the board, open library, context menu and sticky palette reported zero violations at 1440px and 390px. Touch emulation covered dragging a coloured sticky, tapping to place one, switching text to a title and saving at the viewport edge. [Desktop board](review/canvas-desktop.webp) · [Phone board](review/canvas-phone.webp) · [Camera tests](../tests/studio-board-camera.py) · [Inline editing tests](../tests/studio-inline-authoring.py) · [Object and view tests](../tests/studio-workspace-bricks.py)

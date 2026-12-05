@@ -40,11 +40,9 @@ def editor(page):
 def write_inline(page, text):
     panel=editor(page)
     panel.get_by_role("textbox").fill(text)
-    done=panel.get_by_role("button",name="Done",exact=True)
-    if page.evaluate("matchMedia('(pointer:coarse)').matches"):
-        done.tap()
-    else:
-        done.click()
+    # Finish with the native keyboard exit; no extra click is required to save.
+    expect(panel.get_by_role("button", name="Done", exact=True)).to_have_count(0)
+    panel.get_by_role("textbox").press("Escape")
     expect(panel).to_be_hidden()
     expect(page.locator("dialog[open]")).to_have_count(0)
 

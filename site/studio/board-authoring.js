@@ -149,6 +149,7 @@ export function createBoardAuthoring({
         camera.panBy(x - field.left, y - field.top);
       field = e.input.getBoundingClientRect();
     }
+    if (!toolbar) return;
     const scale = toolbar.getBoundingClientRect();
     const origin = e.host.getBoundingClientRect();
     const x = clamp(field.left, left, visible.right - scale.width - 8);
@@ -162,6 +163,7 @@ export function createBoardAuthoring({
     e.host.dataset.kind = e.kind;
     e.host.dataset.color = e.color || "sky";
     e.input.setAttribute("aria-label", names[e.kind]);
+    e.input.enterKeyHint = ["section", "title"].includes(e.kind) ? "done" : "enter";
     e.input.placeholder = {
       note: "Write a note",
       text: "Write something",
@@ -175,13 +177,24 @@ export function createBoardAuthoring({
   function persistText() {
     const e = editor;
     if (!e || study.board !== e.board) return;
-    const value = e.input.value;
-    if (!value.trim()) return;
+    const typed = e.input.value;
+    const value = typed.trim() ? typed : "";
+    if (!value && e.isNew) {
+      // A new, empty draft has no board footprint, even if the page reloads.
+      if (e.item) {
+        removeItem(e.board, e.item.id);
+        e.item = null;
+        delete e.host.dataset.itemId;
+        study.touch();
+        refresh?.();
+      }
+      return;
+    }
     const key = wordKey(e.kind);
     const data = { [key]: value };
     if (e.color) data.color = e.color;
     if (!e.item) {
-      e.item = addItem(e.board, { kind: e.kind, ...data }, e.box);
+      e.item = addItem(e.board, { id: e.id, kind: e.kind, ...data }, e.box);
       e.host.dataset.itemId = e.item.id;
     } else {
       const converted = e.item.kind !== e.kind;
@@ -192,27 +205,10 @@ export function createBoardAuthoring({
     study.touch();
     refresh?.();
   }
-  function restore(e) {
-    if (!e.item || study.board !== e.board) return;
-    if (!e.original) {
-      removeItem(e.board, e.item.id);
-      e.item = null;
-    } else {
-      if (e.original.kind !== e.item.kind) setBoardTextStyle(e.board, e.item.id, e.original.kind);
-      const key = wordKey(e.original.kind);
-      const data = { [key]: e.original[key] || "" };
-      if (e.original.color) data.color = e.original.color;
-      updateItem(e.board, e.item.id, data);
-    }
-    study.touch();
-  }
-  function closeEditor({ revert = false, focus = false, detached = false } = {}) {
+  function closeEditor({ focus = false, detached = false } = {}) {
     const e = editor;
     if (!e) return;
-    if (!detached) {
-      if (revert || !e.input.value.trim()) restore(e);
-      else persistText();
-    }
+    if (!detached) persistText();
     editor = null;
     e.host.remove();
     sync?.();
@@ -234,6 +230,7 @@ export function createBoardAuthoring({
     const input = make(kind === "section" ? "input" : "textarea", "board-inline-input");
     input.value = item?.[wordKey(kind)] || "";
     input.autocomplete = "off";
+    input.setAttribute("aria-keyshortcuts", "Escape Control+Enter Meta+Enter");
     input.spellcheck = true;
     const toolbar = make("div", "board-inline-tools");
     toolbar.setAttribute("role", "group");
@@ -242,7 +239,8 @@ export function createBoardAuthoring({
       host,
       input,
       item,
-      original: item ? { ...item } : null,
+      id: item?.id || crypto.randomUUID(),
+      isNew: !item,
       kind,
       color,
       board: study.board,
@@ -278,16 +276,21 @@ export function createBoardAuthoring({
       });
       toolbar.append(select);
     }
-    toolbar.append(button("Done", () => closeEditor({ focus: true })));
-    host.append(input, toolbar);
+    host.append(input);
+    if (toolbar.childElementCount) host.append(toolbar);
     world.append(host);
     paintEditor();
     input.addEventListener("input", persistText);
     host.addEventListener("keydown", (event) => {
+      if (event.target === input && ["Backspace", "Delete"].includes(event.key)) {
+        // Keep the browser's native text operation inside the editor.
+        event.stopPropagation();
+        return;
+      }
       if (event.isComposing) return;
       if (event.key === "Escape") {
         stop(event);
-        closeEditor({ revert: true, focus: true });
+        closeEditor({ focus: true });
       } else if (
         event.target === input &&
         event.key === "Enter" &&

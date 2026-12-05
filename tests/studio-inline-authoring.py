@@ -57,6 +57,11 @@ def exercise(page,url,touch):
     def tap_or_click(element):
         if touch: element.tap()
         else: element.click()
+    def click_away():
+        # A touchscreen can retarget a tap within a finger width of a text field.
+        # Sample a free patch and tap its centre, as a person would.
+        area = blank_rect(page, width=48, height=48)
+        click_at((area["x"] + 24, area["y"] + 24))
     def click_at(point):
         if touch: page.touchscreen.tap(*point)
         else: page.mouse.click(*point)
@@ -117,17 +122,59 @@ def exercise(page,url,touch):
     viewport.press("Enter")
     input_box=editor(page).get_by_role("textbox")
     input_box.fill("Temporary draft")
+    input_box.press("Control+a")
+    input_box.press("Backspace")
     input_box.press("Escape")
     expect(board.locator('.board-item[data-kind="text"]')).to_have_count(text_count)
 
-    # Escape leaves an existing note's last committed text intact.
+    # Deletion edits the text through the browser, never the selected object.
     open_item(item(first_id))
     panel=editor(page)
-    panel.get_by_role("textbox").fill("Discard this")
-    panel.get_by_role("textbox").press("Escape")
+    input_box=panel.get_by_role("textbox")
+    input_box.press("Home")
+    input_box.press("Delete")
+    input_box.press("End")
+    input_box.press("Backspace")
+    expect(input_box).to_have_value("oute choic")
+    expect(item(first_id)).to_contain_text("oute choic")
+    input_box.press("Escape")
     expect(panel).to_be_hidden()
-    expect(item(first_id)).to_contain_text("Route choice")
-    # Typing is durable even if the researcher reloads before choosing Done.
+    expect(item(first_id)).to_contain_text("oute choic")
+
+    # Clearing a previously saved note preserves its object, not its old words.
+    open_item(item(first_id))
+    panel=editor(page)
+    input_box=panel.get_by_role("textbox")
+    input_box.press("Control+a")
+    input_box.press("Delete")
+    click_away()
+    expect(panel).to_be_hidden()
+    expect(item(first_id)).to_contain_text("Sticky note")
+
+    # A click or touch outside keeps multiline changes without a save button.
+    open_item(item(first_id))
+    panel=editor(page)
+    input_box=panel.get_by_role("textbox")
+    input_box.fill("New route")
+    input_box.press("End")
+    input_box.press("Enter")
+    input_box.press("N")
+    expect(input_box).to_have_value("New route\nN")
+    click_away()
+    expect(panel).to_be_hidden()
+    expect(item(first_id)).to_contain_text("New route N")
+
+    section=board.locator('.board-item[data-kind="section"]').first
+    open_item(section)
+    panel=editor(page)
+    expect(panel.locator(".board-inline-tools")).to_have_count(0)
+    section_name=panel.get_by_role("textbox",name="Section name")
+    section_name.fill("Station interviews")
+    section_name.press("Enter")
+    expect(panel).to_be_hidden()
+    expect(section).to_contain_text("Station interviews")
+
+    # Typed changes also persist across reload while the input still has focus.
     open_item(item(first_id))
     panel=editor(page)
     panel.get_by_role("textbox").fill("Route choice at night")
@@ -157,7 +204,7 @@ def main():
                 page.close()
             browser.close()
         server.shutdown()
-    print("Desktop and 390px touch: palette drag, tap placement, inline style change, cancellation and reload passed.")
+    print("Desktop and 390px touch: palette drag, tap placement, inline style change, native deletion, click-away, keyboard exit and reload passed.")
 
 
 if __name__=="__main__":

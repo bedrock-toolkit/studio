@@ -3,22 +3,25 @@ import { resizeHandle } from "./board-resize.js";
 import { createBoardMenu } from "./board-menu.js";
 import { createBoardAuthoring } from "./board-authoring.js";
 import { createBoardCamera } from "./board-camera.js";
-import { describeFlows, drawBoardEdges, flowPorts, renderFlowFace } from "./board-flows.js";
+import {
+  describeFlows,
+  drawBoardEdges,
+  filePiles,
+  flowPorts,
+  renderFlowFace,
+  updateFilePile,
+} from "./board-flows.js";
 import { addItem, imageItem, place, removeItem, setCamera } from "./board-model.js";
 import { migrateWorkbenchSections } from "./board-migration.js";
 import {
   boardObjectLabel,
+  boardObjectKind,
   createBoardObject,
   defaultObjectSize,
   editBoardObject,
   renderBoardObject,
 } from "./board-objects.js";
-import {
-  attachMaterialDrop,
-  addInterviewFiles,
-  createMaterialFolder,
-  sourceChoiceLabel,
-} from "./board-materials.js";
+import { attachMaterialDrop, addInterviewFiles, sourceChoiceLabel } from "./board-materials.js";
 import { createLibrary } from "./board-library.js";
 
 const methods = new Map(catalog.map((m) => [m.id, m]));
@@ -142,11 +145,12 @@ export function createResearchBoard(api) {
       [...entries.values()].filter((e) => e.kind !== "section"),
     );
   }
-  function addOrEdit(kind, at, item) {
+  function addOrEdit(kind, at, item, layoutOnly = false) {
     const options = {
       study,
       kind,
       item,
+      layoutOnly,
       position:
         at ||
         (kind === "section" ? center(defaultObjectSize(kind)) : vacant(defaultObjectSize(kind))),
@@ -169,25 +173,34 @@ export function createResearchBoard(api) {
           methods.get(entry.node.skillId).label
       : entry.interview.name;
   }
+  function menuLabel(entry) {
+    return entry.item && entry.kind !== "utility" ? boardObjectKind(entry.item) : entryLabel(entry);
+  }
+  function choiceList(title, options, choose) {
+    const list = el("div", null, "board-choice-list");
+    for (const [value, label] of options) {
+      list.append(
+        button(
+          label,
+          () => {
+            closeDialog();
+            choose(value);
+          },
+          "board-choice",
+        ),
+      );
+    }
+    openDialog(title, list);
+  }
   function pickInterview(title, run) {
-    const select = el("select");
-    for (const interview of study.interviews)
-      select.append(new Option(interview.name, interview.id));
-    select.value = study.active.id;
-    openDialog(
+    choiceList(
       title,
-      field("Interview folder", select),
-      button(
-        "Continue",
-        () => {
-          const interview = study.interviews.find((r) => r.id === select.value);
-          closeDialog();
-          if (!interview || !activate(interview)) return;
-          selectVisible("folder:" + interview.id);
-          run(interview);
-        },
-        "button primary",
-      ),
+      study.interviews.map((r) => [r, r.name]),
+      (interview) => {
+        if (!activate(interview)) return;
+        selectVisible("folder:" + interview.id);
+        run(interview);
+      },
     );
   }
   function open(key) {
@@ -198,27 +211,32 @@ export function createResearchBoard(api) {
     if (entry.node) api.openBrick(entry.node);
     else if (entry.kind === "folder") {
       const interview = entry.interview;
-      const panel = createMaterialFolder({
-        study,
-        interview,
-        busy,
-        onStatus: message,
-        openSource: api.openSource,
-        onBranch(from) {
-          desk.close();
-          library.open(shelfButton, { interview, from });
-        },
-      });
-      panel.append(
-        button("Evidence layers", () => api.openLayers(interview)),
-        button("Pair or revise transcript", () => api.reviseMaterial(interview)),
-      );
-      desk.open(interview.name, panel);
+      api.openFolder(interview);
     } else if (entry.kind === "utility") {
       if (entry.item.utility === "results" && study.interviews.length > 1)
         pickInterview("Compare results from an interview", () => api.utility.results());
       else api.utility[entry.item.utility]();
     } else if (!authoring.edit(entry.item)) addOrEdit(entry.kind, null, entry.item);
+  }
+  function branchFrom(interview, from) {
+    if (!activate(interview)) return;
+    desk.close();
+    library.open(shelfButton, { interview, from });
+  }
+  function openPile(key) {
+    const entry = entries.get(key);
+    if (!entry || !activate(entry.interview)) return;
+    const pile = filePiles(study).get(key);
+    if (!pile) return;
+    select(key);
+    if (entry.node?.output || pile.length === 1) {
+      api.openArtifact(entry.interview, entry.node?.output ? entry.node.id : pile[0].id);
+    } else {
+      api.openFolder(entry.interview, {
+        section: entry.node ? "results" : "files",
+        nodeId: entry.node?.id,
+      });
+    }
   }
   function graphSources(interview, method, node, base) {
     const kit = interview.kit;
@@ -242,25 +260,16 @@ export function createResearchBoard(api) {
       });
   }
   function chooseFrom(label, options, submit, { loose = false } = {}) {
-    if (!options.length && !loose) {
-      message("These bricks need different kinds of material.");
+    if (!options.length) {
+      if (loose) submit(null);
+      else message("This brick needs a different kind of file or result.");
       return;
     }
-    const input = el("select");
-    for (const [id, text] of options) input.append(new Option(text, id));
-    if (loose) input.append(new Option("Connect later", ""));
-    openDialog(
-      label,
-      field("Input material", input),
-      button(
-        loose ? "Add brick" : "Connect",
-        () => {
-          closeDialog();
-          submit(input.value || null);
-        },
-        "button primary",
-      ),
-    );
+    if (!loose && options.length === 1) {
+      submit(options[0][0]);
+      return;
+    }
+    choiceList(label, loose ? [...options, [null, "Connect later"]] : options, submit);
   }
   function connect(entry, source) {
     if (busy() || !activate(entry.interview)) return;
@@ -286,7 +295,7 @@ export function createResearchBoard(api) {
       connect(entry, opts[0][0]);
       return;
     }
-    chooseFrom("Connect to " + entryLabel(entry), opts, (id) => connect(entry, id));
+    chooseFrom("Choose an input for " + entryLabel(entry), opts, (id) => connect(entry, id));
   }
   function startOutput(entry) {
     if (busy()) return;
@@ -439,6 +448,11 @@ export function createResearchBoard(api) {
         wrapper.append(run);
         record.runButton = run;
       }
+      const pile = button("", () => openPile(entry.key), "brick-file-pile");
+      pile.dataset.boardControl = "";
+      pile.hidden = true;
+      wrapper.append(pile);
+      record.pileButton = pile;
       if (entry.kind === "folder")
         record.cleanup = attachMaterialDrop(wrapper, {
           study,
@@ -512,6 +526,7 @@ export function createResearchBoard(api) {
         row.wrapper.remove();
         rendered.delete(key);
       }
+    const piles = filePiles(study);
     if (!entries.has(selected)) selected = null;
     for (const entry of entries.values()) {
       let row = rendered.get(entry.key);
@@ -543,8 +558,11 @@ export function createResearchBoard(api) {
             node?.status,
             node?.fraction,
             node?.from,
+            node && interview.kit.isAttached(node.id),
             node?.output?.id,
             interview.kit.artifact(node?.from)?.id,
+            interview.reviews.get(node?.from),
+            interview.reviewFlags.get(node?.from),
             interview.reviews.get(node?.id),
             interview.reviewFlags.get(node?.id),
             entryLabel(entry),
@@ -564,8 +582,10 @@ export function createResearchBoard(api) {
         }
         row.wrapper.setAttribute("aria-label", entryLabel(entry));
         row.face.setAttribute("aria-label", entryLabel(entry));
+        if (node) row.wrapper.setAttribute("aria-describedby", "flow-status-" + entry.key);
       }
       if (row.runButton) paintRunHandle(row.runButton, entry);
+      if (row.pileButton) updateFilePile(row.pileButton, entry, piles.get(entry.key));
       if (entry.key === selected) row.wrapper.dataset.selected = "true";
       else delete row.wrapper.dataset.selected;
     }
@@ -648,7 +668,7 @@ export function createResearchBoard(api) {
       message(method.label + " cannot use this output.");
       return;
     }
-    chooseFrom("Add " + method.label, choices, create, { loose: true });
+    chooseFrom("Choose an input for " + method.label, choices, create, { loose: true });
   }
   const library = createLibrary($("board-library"), {
     choose: addMethod,
@@ -697,11 +717,12 @@ export function createResearchBoard(api) {
     }
     if (busy() || !activate(entry.interview)) return;
     const folder = entry.kind === "folder";
+    const dependents = folder ? 0 : entry.interview.kit.descendants(entry.node.id).size - 1;
     const impacts = folder
-      ? "This removes this interview’s files, bricks, results and findings from the study."
-      : entry.interview.kit.descendants(entry.node.id).size > 1
-        ? "This removes the brick and its downstream bricks. Earlier results stay in Evidence layers."
-        : "Earlier results stay in Evidence layers.";
+      ? "Its files, bricks, results and findings will be removed from this study."
+      : dependents
+        ? `This also removes ${dependents} connected ${dependents === 1 ? "brick" : "bricks"}. Saved results stay in the interview folder.`
+        : "Saved results stay in the interview folder.";
     openDialog(
       "Remove " + entryLabel(entry) + "?",
       el("p", impacts),
@@ -734,27 +755,35 @@ export function createResearchBoard(api) {
       commands.push({ ...run, run: () => runEntry(e.key), scope: e.kind, primary: !run.disabled });
     if (e.interview) {
       commands.push({ label: "Add brick", run: () => showLibrary(e), disabled: busy() });
+      const rerun = api.rerunControl?.(e);
+      if (rerun) commands.push({ ...rerun, secondary: true });
       if (e.node && !methods.get(e.node.skillId).interface) {
         commands.push({
-          label: "Review stop",
+          label: "Pause for review",
           run: () => api.toggleCheckpoint(e.node),
           checked: api.checkpoint(e.node),
+          secondary: true,
           disabled: busy(),
-          title: "Pause to check this result before continuing.",
+          title: "Wait for your approval before running connected bricks.",
         });
       }
-      if (e.kind === "folder")
-        commands.push({ label: "Evidence layers", run: () => api.openLayers(e.interview) });
     } else if (e.kind === "utility" || ["note", "text", "title", "section"].includes(e.kind)) {
       commands.push({
-        label: e.kind === "utility" ? "Edit brick" : "Object settings",
-        run: () => addOrEdit(e.kind, null, e.item),
+        label:
+          e.kind === "utility"
+            ? "Edit study tool"
+            : e.kind === "section"
+              ? "Section layout"
+              : "Size and position",
+        run: () => addOrEdit(e.kind, null, e.item, e.kind !== "utility"),
+        secondary: true,
       });
     }
     commands.push({
       label: "Remove",
       run: () => removeEntry(e),
       destructive: true,
+      secondary: true,
       disabled: !!e.interview && busy(),
     });
     return commands;
@@ -778,15 +807,35 @@ export function createResearchBoard(api) {
     actionKey = signature;
     actions.hidden = !e;
     actions.replaceChildren(
-      ...commands.map((c) => {
-        const b = button(c.label, c.run, c.primary ? "board-action-primary" : "plain");
-        if (c.scope) b.dataset.runScope = c.scope;
-        if (c.title) b.title = c.title;
-        if (c.checked !== undefined) b.setAttribute("aria-pressed", String(c.checked));
-        b.disabled = !!c.disabled;
-        return b;
-      }),
+      ...commands
+        .filter((c) => !c.secondary)
+        .map((c) => {
+          const b = button(c.label, c.run, c.primary ? "board-action-primary" : "plain");
+          if (c.scope) b.dataset.runScope = c.scope;
+          if (c.title) b.title = c.title;
+          if (c.checked !== undefined) b.setAttribute("aria-pressed", String(c.checked));
+          b.disabled = !!c.disabled;
+          return b;
+        }),
     );
+    if (e) {
+      const more = button(
+        "More actions",
+        () => {
+          const latest = current();
+          if (!latest) return;
+          contextMenu.show(more, 0, 0, more, {
+            title: menuLabel(latest),
+            actions: entryActions(latest).filter((command) => command.secondary),
+          });
+        },
+        "plain",
+      );
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-controls", "board-context-menu");
+      more.setAttribute("aria-expanded", "false");
+      actions.append(more);
+    }
   }
   const contextMenu = createBoardMenu(viewport, (target, x, y) => {
     library.close();
@@ -823,7 +872,7 @@ export function createResearchBoard(api) {
       if (!activate(e.interview))
         return { title: entryLabel(e), actions: [{ label: "Run in progress", disabled: true }] };
       select(e.key);
-      return { title: entryLabel(e), actions: entryActions(e) };
+      return { title: menuLabel(e), actions: entryActions(e) };
     }
     select(null);
     return {
@@ -920,7 +969,11 @@ export function createResearchBoard(api) {
           el("p", "Scroll or pinch to zoom. Drag empty space to pan."),
           el(
             "p",
-            "Drag a brick to move it. Click its name to open it. Right-click for actions or press Shift+F10. With the keyboard, Tab to a brick, press Enter to open it and use arrow keys to move it.",
+            "Drag a brick to move it. Click its name to open it. For more actions, right-click or press Shift+F10.",
+          ),
+          el(
+            "p",
+            "Tab to a brick, press Enter to open it or use the arrow keys to move it. Delete or Backspace removes a brick or disconnects a focused wire.",
           ),
         ),
       ),
@@ -1044,6 +1097,48 @@ export function createResearchBoard(api) {
       message(error.message);
     }
   });
+  function removeByKey(event) {
+    if (
+      (event.key !== "Backspace" && event.key !== "Delete") ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.target.isContentEditable ||
+      event.target.closest("input,textarea,select,[data-board-inline]")
+    )
+      return;
+    event.preventDefault();
+    if (
+      event.repeat ||
+      viewport.dataset.authoring ||
+      viewport.dataset.boardGesture ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const wire = event.target.closest(".flow-disconnect");
+    if (wire) {
+      const child = entries.get(wire.closest(".flow-edge").dataset.to);
+      if (!child || busy() || wire.getAttribute("aria-disabled") === "true") return;
+      disconnect(child.interview, child.node);
+      select(null);
+      viewport.focus({ preventScroll: true });
+    } else {
+      const item = event.target.closest(".board-item");
+      // Connections, resize handles and other controls have their own focus.
+      if (
+        !actions.contains(event.target) &&
+        event.target !== viewport &&
+        (!item || event.target.closest("[data-board-control]"))
+      )
+        return;
+      const entry = item ? entries.get(item.dataset.key) : current();
+      if (entry) removeEntry(entry);
+    }
+  }
+  viewport.addEventListener("keydown", removeByKey);
+  actions.addEventListener("keydown", removeByKey);
   document.addEventListener("keydown", (event) => {
     if (
       !event.defaultPrevented &&
@@ -1058,6 +1153,7 @@ export function createResearchBoard(api) {
   return {
     refresh,
     chooseInput,
+    branchFrom,
     revealMethod,
     start() {
       started = true;

@@ -1,4 +1,4 @@
-"""Exercise human checkpoints, incremental runs and the local Whisper model in Chromium."""
+"""Run connected branches, review results and retry local tools in Chromium."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +15,11 @@ class StaticSite(SimpleHTTPRequestHandler):
         pass
 
 
+def review_pause_menu(page):
+    page.get_by_role("button", name="More actions", exact=True).click()
+    return page.get_by_role("menuitemcheckbox", name="Pause for review", exact=True)
+
+
 def exercise(page):
     modal = page.locator("#dialog")
     folder = page.locator('#board-items [data-kind="folder"]').first
@@ -27,9 +32,10 @@ def exercise(page):
 
     # Each output is checked once. A rejected split cannot feed question review.
     select_item(split)
-    checkpoint = page.locator("#board-actions").get_by_role("button", name="Review stop", exact=True)
-    checkpoint.click()
-    expect(checkpoint).to_have_attribute("aria-pressed", "true")
+    review_pause_menu(page).click()
+    expect(split.get_by_text("Pauses for review", exact=True)).to_be_visible()
+    expect(review_pause_menu(page)).to_have_attribute("aria-checked", "true")
+    page.keyboard.press("Escape")
     run_folder(page)
     expect(modal.get_by_text("How did you find your train?", exact=True)).to_be_visible()
     expect(modal.locator("#dialog-body > :first-child > :first-child")).to_have_text("Brickbox · turn parser")
@@ -94,7 +100,8 @@ def exercise(page):
     add_method(page, "audio", "folder")
     transcribe = add_method(page, "transcribe", "audio")
     select_item(transcribe)
-    expect(checkpoint).to_have_attribute("aria-pressed", "true")
+    expect(review_pause_menu(page)).to_have_attribute("aria-checked", "true")
+    page.keyboard.press("Escape")
     add_method(page, "turns", "transcribe")
     run_folder(page)
     expect(modal.get_by_role("heading", name="Load the tools?")).to_be_visible()
@@ -122,6 +129,9 @@ def scoped_runs(page):
     sample = folders.first
     unrelated = add_method(page, "audio", "folder")
     transcribe = add_method(page, "transcribe", "audio")
+    # A sibling of the question brick must wait until its own branch is run.
+    quote = add_method(page, "quotes", "turns")
+    add_method(page, "review", "turns")
     open_utility(page, "study")
     book = page.locator("#study-panel")
     book.get_by_role("button", name="Add interview", exact=True).click()
@@ -132,7 +142,7 @@ def scoped_runs(page):
     form.get_by_role("button", name="Add interview", exact=True).click()
     expect(form).to_have_count(0)
     if page.locator("#workspace-dialog").is_visible():
-        page.get_by_role("button", name="Back to workbench", exact=True).click()
+        page.get_by_role("button", name="Close", exact=True).click()
     expect(folders).to_have_count(2)
 
     def brick(folder, skill):
@@ -143,10 +153,11 @@ def scoped_runs(page):
         return node.locator(".flow-state")
 
     other = folders.nth(1)
+    viewer = brick(sample, "review").last
     first_question, first_turns = brick(sample, "questions"), brick(sample, "turns")
     other_question, other_turns = brick(other, "questions"), brick(other, "turns")
     select_item(first_turns)
-    page.locator("#board-actions").get_by_role("button", name="Review stop").click()
+    review_pause_menu(page).click()
     run_item(page, first_question)
     review = page.locator("#dialog")
     expect(review.get_by_role("button", name="Approve and continue")).to_be_visible()
@@ -158,6 +169,40 @@ def scoped_runs(page):
     expect(status(first_turns)).to_have_text("Checked")
     expect(status(other_question)).to_have_text("Waiting for input")
     expect(status(unrelated)).to_have_text("Ready")
+    expect(status(quote)).to_have_text("Choose a turn")
+    run_item(page, first_turns)
+    review.get_by_label("Turn to keep").select_option("0")
+    review.get_by_role("button", name="Keep turn and continue").click()
+    expect(status(quote)).to_have_text("Done")
+    expect(status(viewer)).to_have_text("Open view")
+    expect(viewer.locator(".brick-run-handle")).to_have_count(0)
+    expect(status(first_turns)).to_have_text("Checked")
+    finished = run_control(page, first_turns, "method")
+    expect(finished).to_have_text("Branch finished")
+    expect(finished).to_be_disabled()
+
+    # Deliberate individual reruns describe the downstream effect and can be
+    # canceled. Approving the new result only resumes that one-brick job.
+    rerun = "Rerun this brick…"
+    first_turns.press("Shift+F10")
+    page.get_by_role("menuitem", name=rerun, exact=True).click()
+    expect(review.get_by_text("2 connected bricks", exact=False)).to_be_visible()
+    review.get_by_role("button", name="Cancel", exact=True).click()
+    expect(status(first_question)).to_have_text("Done")
+    expect(status(quote)).to_have_text("Done")
+    first_turns.press("Shift+F10")
+    page.get_by_role("menuitem", name=rerun, exact=True).click()
+    review.get_by_role("button", name="Rerun this brick", exact=True).click()
+    review.get_by_role("button", name="Approve and continue", exact=True).click()
+    expect(status(first_question)).to_have_text("Ready")
+    expect(status(quote)).to_have_text("Choose a turn")
+    expect(run_control(page, first_turns, "method")).to_have_text("Run from here")
+    run_item(page, first_turns)
+    review.get_by_label("Turn to keep").select_option("2")
+    review.get_by_role("button", name="Keep turn and continue").click()
+    expect(status(first_question)).to_have_text("Done")
+    expect(status(quote)).to_have_text("Done")
+    expect(status(other_turns)).to_have_text("Ready")
     run_item(page, other, "folder")
     expect(status(other_question)).to_have_text("Done")
     expect(status(unrelated)).to_have_text("Ready")
@@ -182,9 +227,28 @@ def scoped_runs(page):
     page.unroute(wasm)
     run_item(page, unrelated)
     expect(status(unrelated)).to_have_text("Done")
+    # Starting at audio now reaches Whisper. Declining a download leaves
+    # the cached audio intact and resumes from the downstream tool next time.
+    expect(review.get_by_role("heading", name="Load the tools?")).to_be_visible()
+    expect(review.get_by_text("the branch from “Take out the sound”", exact=False)).to_be_visible()
+    review.get_by_role("button", name="Cancel", exact=True).click()
     expect(status(transcribe)).to_have_text("Ready")
     expect(status(other_question)).to_have_text("Done")
     expect(status(first_turns)).to_have_text("Checked")
+
+    # A missing input on an ancestor must be repaired before a child can run.
+    parent_key = other_turns.get_attribute("data-key")
+    edge = page.locator(f'#board-edges .flow-edge[data-to="{parent_key}"]')
+    edge.get_by_role("button").press("Enter")
+    expect(edge).to_have_count(0)
+    missing = run_control(page, other_question, "method")
+    expect(missing).to_have_text("Connect input")
+    missing.click()
+    expect(edge).to_have_count(1)
+    expect(status(other_turns)).to_have_text("Ready")
+    expect(status(other_question)).to_have_text("Waiting for input")
+    run_item(page, other_turns)
+    expect(status(other_question)).to_have_text("Done")
 
 
 def main():
@@ -207,7 +271,7 @@ def main():
                 scoped_runs(page)
                 assert not errors, errors
                 print(f"Chromium {browser.version}: verified review/rejection, unchanged results, "
-                      "manual coding, CSV, Whisper, isolated folder/brick runs, prerequisite reviews, stop and retry.")
+                      "manual coding, CSV, Whisper, downstream branches, isolated interviews, explicit rerun, stop and input repair.")
                 browser.close()
         finally:
             server.shutdown()

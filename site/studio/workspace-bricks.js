@@ -30,7 +30,7 @@ export function presentation(value) {
     value.panels.some((key) => !panels.has(key)) ||
     new Set(value.panels).size !== value.panels.length
   )
-    throw Error("Choose a name and at least one supported layer. Each layer can appear once.");
+    throw Error("Choose a name and at least one item to show. Choose each item once.");
   return {
     format: value.format,
     name: value.name.trim(),
@@ -59,6 +59,20 @@ const button = (text, click, cls = "button") => {
   return b;
 };
 
+export function closeButton(dismiss) {
+  const close = button("", dismiss, "icon-button workspace-close");
+  close.setAttribute("aria-label", "Close");
+  close.title = "Close";
+  const ns = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(ns, "svg");
+  const use = document.createElementNS(ns, "use");
+  icon.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-close");
+  icon.append(use);
+  close.append(icon);
+  return close;
+}
+
 export function createWorkspaceWindow() {
   const box = make("dialog", "", "workspace-window");
   box.id = "workspace-dialog";
@@ -66,8 +80,8 @@ export function createWorkspaceWindow() {
   const header = make("header", "", "workspace-head"),
     title = make("h2");
   title.id = "workspace-title";
-  const back = button("Back to workbench", () => box.close(), "plain workspace-back");
-  header.append(title, back);
+  title.tabIndex = -1;
+  header.append(title, closeButton(() => box.close()));
   const body = make("div", "", "workspace-body");
   box.append(header, body);
   document.body.append(box);
@@ -90,7 +104,7 @@ export function createWorkspaceWindow() {
       onDismiss = dismiss;
       if (!box.open) box.showModal();
       box.scrollTop = 0;
-      back.focus({ preventScroll: true });
+      title.focus({ preventScroll: true });
     },
     close() {
       if (box.open) box.close();
@@ -112,7 +126,7 @@ export function createViewEditor({ initial, inputs, from, save, download, editin
   if (from) select.value = from;
   inputLabel.append(select);
   const choices = make("fieldset");
-  choices.append(make("legend", "Layers to show"));
+  choices.append(make("legend", "Show in this view"));
   const checks = new Map();
   function draw(order) {
     choices.querySelectorAll("label").forEach((label) => label.remove());
@@ -160,16 +174,16 @@ export function createViewEditor({ initial, inputs, from, save, download, editin
       draw([...new Set([...spec.panels, ...panels.keys()])]);
       message.hidden = true;
     } catch (e) {
-      fail(e);
+      fail(e instanceof SyntaxError ? Error("Choose a Brickbox view saved as a JSON file.") : e);
     }
   });
-  const fileLabel = make("label", "Open a view definition (.json)");
+  const fileLabel = make("label", "Import view layout (.json)");
   fileLabel.append(file);
   const transfer = make("details", "", "details");
   transfer.append(
-    make("summary", "Share a view definition"),
+    make("summary", "Import or export layout"),
     fileLabel,
-    button("Download definition", () => {
+    button("Export layout", () => {
       try {
         download("view-brick.json", "application/json", JSON.stringify(pack(), null, 2) + "\n");
       } catch (e) {

@@ -84,7 +84,7 @@ def authored_objects(page, width):
     expect(goal).to_have_count(1)
     open_item(goal)
     expect(page.get_by_label("Research question draft")).to_be_visible()
-    page.locator("#workspace-dialog").get_by_role("button", name="Back to workbench").click()
+    page.locator("#workspace-dialog").get_by_role("button", name="Close", exact=True).click()
     return {item.get_attribute("data-key"):geometry(item) for item in [section, folder, note, photo, goal]}
 
 
@@ -99,21 +99,45 @@ def exercise(page, url, width):
     review = method_items(page, "review").filter(has_text="Review interview").first
     open_item(review)
     expect(view.get_by_role("heading", name="Review interview", exact=True)).to_be_visible()
-    expect(view.locator("summary").first).to_have_text("Methodology")
+    expect(view.locator("summary", has_text="Methodology")).to_have_count(1)
+    close = view.get_by_role("button", name="Close", exact=True)
+    view.locator("h2").press("Tab")
+    expect(close).to_be_focused()
+    view.evaluate("d => d.scrollTop = d.scrollHeight")
+    box = close.bounding_box()
+    assert box["height"] >= 44 and box["width"] >= 44 and box["y"] < 100
+    if width == 390:
+        close.tap()
+    else:
+        page.keyboard.press("Escape")
+    expect(review).to_be_focused()
+    open_item(review)
     expect(view.locator("video")).to_have_count(1)
     view.get_by_role("button", name="Make a copy").click()
     view.get_by_label("Brick name").fill("Read the words")
+    view.locator("summary", has_text="Import or export layout").click()
+    view.get_by_label("Import view layout").set_input_files({
+        "name":"layout.json", "mimeType":"application/json", "buffer":b"{broken"
+    })
+    expect(view.get_by_role("alert")).to_have_text("Choose a Brickbox view saved as a JSON file.")
+    expect(view.get_by_label("Brick name")).to_have_value("Read the words")
     view.get_by_label("Video", exact=True).uncheck()
     view.get_by_label("Include research notes").uncheck()
     view.get_by_role("button", name="Add view brick", exact=True).click()
     expect(view.get_by_role("heading", name="Read the words", exact=True)).to_be_visible()
     expect(view.locator("video")).to_have_count(0)
     expect(view.locator(".rv-turn").first).to_be_visible()
-    view.get_by_role("button", name="Back to workbench").click()
+    view.locator(".rv-display summary").click()
+    transcript = view.locator(".rv-display").get_by_role("checkbox").first
+    transcript.uncheck()
+    expect(view.get_by_text("Choose an item above to show it here.")).to_be_visible()
+    transcript.check()
+    expect(view.locator(".rv-turn").first).to_be_visible()
+    view.get_by_role("button", name="Close", exact=True).click()
 
     run_method(page,"turns")
     expect(method_items(page,"turns").first.locator(".flow-state")).to_have_attribute("data-state","done")
-    expect(method_items(page,"questions").first.locator(".flow-state")).not_to_have_attribute("data-state","done")
+    expect(method_items(page,"questions").first.locator(".flow-state")).to_have_attribute("data-state","done")
     open_item(method_items(page, "turns").first)
     dialog = page.locator("#dialog")
     expect(dialog.locator("summary").first).to_have_text("Methodology")
@@ -134,10 +158,10 @@ def exercise(page, url, width):
     open_item(copied_view)
     expect(view.locator(".rv-turn").first).to_be_visible()
     expect(view.locator("video")).to_have_count(0)
-    view.get_by_role("button",name="Back to workbench").click()
+    view.get_by_role("button",name="Close", exact=True).click()
     open_item(method_items(page,"review").filter(has_text="Review interview").first)
     expect(view.locator("video")).to_have_count(1)
-    view.get_by_role("button",name="Back to workbench").click()
+    view.get_by_role("button",name="Close", exact=True).click()
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
 
 

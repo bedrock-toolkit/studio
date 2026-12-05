@@ -112,7 +112,7 @@ def main():
                 page.get_by_role("button", name="Study details and backups").click()
 
             def close_workspace():
-                page.get_by_role("button", name="Back to workbench", exact=True).click()
+                page.get_by_role("button", name="Close", exact=True).click()
 
             folder = open_folder()
             with page.expect_file_chooser() as picker:
@@ -123,12 +123,13 @@ def main():
             assert files.count() == 3   # .txt opens as a transcript with its original bytes.
             assert files.locator("object,embed,iframe,img,video,audio,script").count()==0
             assert folder.evaluate("(p) => p.scrollWidth <= p.clientWidth + 1")
-            folder.get_by_role("button", name="Pair or revise transcript").click()
-            dialog = page.get_by_role("dialog",name="Add material",exact=True)
-            dialog.get_by_label("Or paste a transcript").fill("Revised: We found the sign.")
-            dialog.get_by_label("Transcript version").select_option(index=1)
-            dialog.get_by_role("button",name="Add material",exact=True).click()
-            dialog.wait_for(state="hidden")
+            supplied=folder.locator('[data-source="transcript"]')
+            supplied.locator("summary").click()
+            supplied.get_by_role("button", name="Revise transcript", exact=True).click()
+            editor=folder.locator(".folder-transcript-form")
+            editor.get_by_label("Revise transcript",exact=True).fill("Revised: We found the sign.")
+            editor.get_by_role("button",name="Save new version",exact=True).click()
+            folder.get_by_text("New transcript version saved.",exact=True).wait_for()
             if page.locator("#workspace-dialog").is_visible():
                 close_workspace()
             open_study()
@@ -151,6 +152,7 @@ def main():
             close_workspace()
             folder = open_folder()
             for item in documents:
+                folder.get_by_label("More actions for "+item["name"],exact=True).click()
                 with page.expect_download() as original:
                     folder.get_by_role("button", name="Download "+item["name"], exact=True).click()
                 assert original.value.suggested_filename == item["name"]

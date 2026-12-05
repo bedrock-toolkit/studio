@@ -77,6 +77,7 @@ def checks(page):
     page.locator(".rv-scrub").focus()
     page.keyboard.press("ArrowRight")
     assert player.evaluate("p=>p.currentTime") > expected
+    page.locator(".rv-display summary").click()
     page.get_by_role("checkbox", name="Voice pitch").uncheck()
     assert not curve.is_visible()
     page.get_by_role("checkbox", name="Voice pitch").check()
@@ -104,7 +105,7 @@ def checks(page):
     stored = page.locator('[data-type="InterviewReview"]')
     assert stored.locator("video, .rv-chart").count() == 2
     assert stored.locator('[data-type="SpeakerTurns"]').count() == 0
-    assert "Unavailable layers" in stored.inner_text()
+    assert "This study is missing" in stored.inner_text()
     assert stored.locator("studio-artifact-view").count() == 3
     page.evaluate("""() => {
       const {renderArtifact, other, turns} = fixture;

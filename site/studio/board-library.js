@@ -43,8 +43,9 @@ export function createLibrary(host, { choose, drag }) {
     header.append(title, dismiss);
     const search = el("input", "board-search");
     search.type = "search";
-    search.placeholder = "Find a brick";
-    search.setAttribute("aria-label", "Find a brick");
+    search.id = "brick-search";
+    const searchLabel = el("label", "brick-search-label", "Find a brick");
+    searchLabel.htmlFor = search.id;
     const list = el("div", "board-library-list");
     const methods = catalog.filter((m) => !from || interview?.kit.compatible(m.id, from));
     const groups = new Map(Object.values(familyNames).map((name) => [name, []]));
@@ -52,7 +53,12 @@ export function createLibrary(host, { choose, drag }) {
       const name = familyNames[m.family] || m.family;
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push({
-        id: m.id, name: m.label, detail: m.tool, group: m.family, color: m.color, glyph: m.id,
+        id: m.id,
+        name: m.label,
+        detail: m.tool,
+        group: m.family,
+        color: m.color,
+        glyph: m.id,
       });
     }
     if (!from)
@@ -103,11 +109,29 @@ export function createLibrary(host, { choose, drag }) {
         }
         list.append(group);
       }
-      if (!list.children.length) list.append(el("p", "muted", "No matching bricks."));
+      if (!list.children.length) {
+        list.append(
+          el(
+            "p",
+            "muted",
+            query ? "No bricks match this search." : "No bricks can use this result yet.",
+          ),
+        );
+        if (query) {
+          const clear = el("button", "plain", "Clear search");
+          clear.type = "button";
+          clear.onclick = () => {
+            search.value = "";
+            draw();
+            search.focus();
+          };
+          list.append(clear);
+        }
+      }
     }
     search.oninput = draw;
     draw();
-    host.replaceChildren(header, search, list);
+    host.replaceChildren(header, searchLabel, search, list);
     host.hidden = false;
     search.focus({ preventScroll: true });
   }

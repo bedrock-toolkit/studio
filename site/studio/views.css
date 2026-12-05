@@ -7,6 +7,28 @@
   color: var(--ink);
   container-type: inline-size;
 }
+.rv-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.rv-display {
+  margin-bottom: 0.6rem;
+}
+.rv-display[open] {
+  flex-basis: 100%;
+}
+.rv-display summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  padding-inline: 0.4rem;
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+}
 .rv-heading h3 {
   font: 750 clamp(1.35rem, 3vw, 2rem) / 1.07 var(--display);
   letter-spacing: -0.05em;

@@ -145,7 +145,7 @@ def exercise_board(page):
     open_utility(page, "goal")
     panel.locator("textarea").first.fill("How do travellers find their train?")
     panel.get_by_role("button", name="Approve goal", exact=True).click()
-    panel.get_by_role("button", name="Back to workbench").click()
+    panel.get_by_role("button", name="Close", exact=True).click()
     add_method(page, "propose-codes", "turns")
     add_method(page, "review-codes", "propose-codes")
     csv_brick = add_method(page, "export-csv", "review-codes")

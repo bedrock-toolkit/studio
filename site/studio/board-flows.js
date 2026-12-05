@@ -1,4 +1,6 @@
 import { catalog } from "./engine.js";
+import { interviewArtifacts } from "./layers-ui.js";
+import { fileRole } from "./board-materials.js";
 
 const methods = new Map(catalog.map((method) => [method.id, method]));
 const svgNS = "http://www.w3.org/2000/svg";
@@ -73,6 +75,21 @@ export function describeFlows(study, { x = 0, y = 0 } = {}) {
   return entries;
 }
 
+// These are stored artifacts, including earlier results kept by the engine.
+export function filePiles(study) {
+  const piles = new Map();
+  for (const interview of study.interviews) {
+    for (const artifact of interviewArtifacts(interview)) {
+      if (artifact.kind === "file" && artifact.earlier) continue;
+      const key =
+        artifact.kind === "file" ? folderKey(interview) : methodKey(interview, artifact.nodeId);
+      if (!piles.has(key)) piles.set(key, []);
+      piles.get(key).push(artifact);
+    }
+  }
+  return piles;
+}
+
 function sourceKey(interview, node) {
   return interview.kit.sources.has(node.from)
     ? folderKey(interview)
@@ -126,6 +143,41 @@ export function brickGlyph(name) {
   return svg;
 }
 
+// These results describe the material differently from the tool that made it.
+const resultIcons = { InterviewTranscript: "text", PitchTrack: "pitch", AudioSamples: "audio" };
+
+export function updateFilePile(button, entry, pile) {
+  button.hidden = !pile;
+  if (!pile) return;
+  const count = pile.length;
+  const folder = entry.kind === "folder";
+  const front = pile.find((item) => !item.earlier) || pile.at(-1);
+  const versions = !folder && !front.earlier && count > 1;
+  const noun = folder ? "file" : front.earlier ? "earlier result" : "result";
+  const label = versions
+    ? "Result · " + count + " versions"
+    : count + " " + noun + (count === 1 ? "" : "s");
+  const action = versions
+    ? "Open current result from " + nameOf(entry) + " (" + count + " versions)"
+    : "Open " + label + (folder ? " in " : " from ") + nameOf(entry);
+  const names = folder
+    ? pile.slice(0, 3).map(({ artifact }) => artifact.value.name || artifact.label)
+    : [front.artifact.label + (count > 1 ? " · version " + front.version : "")];
+  if (folder && count > names.length) names.push("and " + (count - names.length) + " more");
+  const title = [action, ...names].join("\n");
+  const icon = folder
+    ? fileRole(front.artifact)[1]
+    : resultIcons[front.artifact.type.split("#").at(-1)] || front.method.id;
+  if (button.title === title && button.dataset.icon === icon) return;
+  button.dataset.depth = Math.min(count, 3);
+  button.dataset.icon = icon;
+  button.title = title;
+  button.setAttribute("aria-label", action);
+  const sheet = textElement("span", "pile-sheet", "");
+  sheet.append(brickGlyph(icon), document.createTextNode(label));
+  button.replaceChildren(sheet);
+}
+
 const choiceLabels = {
   quotes: "Choose a turn",
   "code-passages": "Code passages",
@@ -133,6 +185,11 @@ const choiceLabels = {
   "propose-codes": "Request suggestions",
   "review-codes": "Review suggestions",
 };
+
+function pausesForReview(interview, node) {
+  return !methods.get(node.skillId).interface &&
+    (interview.reviewFlags.get(node.id) ?? node.skillId === "transcribe");
+}
 
 function methodState(interview, node) {
   const method = methods.get(node.skillId),
@@ -149,7 +206,7 @@ function methodState(interview, node) {
   if (node.output) {
     if (interview.reviews.get(node.id) === node.output.id)
       return ["done", "Checked"];
-    if (interview.reviewFlags.get(node.id) ?? node.skillId === "transcribe")
+    if (pausesForReview(interview, node))
       return ["attention", "Check result"];
     return ["done", "Done"];
   }
@@ -160,7 +217,7 @@ function methodState(interview, node) {
   const parent = kit.nodes.find((candidate) => candidate.id === node.from);
   if (
     parent?.output &&
-    (interview.reviewFlags.get(parent.id) ?? parent.skillId === "transcribe") &&
+    pausesForReview(interview, parent) &&
     interview.reviews.get(parent.id) !== parent.output.id
   )
     return ["waiting", "Waiting for check"];
@@ -226,15 +283,23 @@ export function renderFlowFace(entry) {
     folder ? folderSummary(interview.kit) : method.tool || method.label,
   );
   implementation.title = implementation.textContent;
-  const sourceCount = interview.kit.sources.size;
-  const [kind, label] = folder
-    ? ["folder", sourceCount + (sourceCount === 1 ? " source" : " sources")]
-    : methodState(interview, node);
+  face.append(symbol, title, implementation);
+  if (folder) return face;
+  const [kind, label] = methodState(interview, node);
   const state = textElement("span", "flow-state", label);
   state.dataset.state = kind;
   if (kind === "done" || kind === "attention")
     state.prepend(brickGlyph(kind === "done" ? "check" : "alert"));
-  face.append(symbol, title, implementation, state);
+  const statusLine = document.createElement("span");
+  statusLine.className = "flow-status-line";
+  statusLine.id = "flow-status-" + entry.key;
+  statusLine.append(state);
+  if (pausesForReview(interview, node)) {
+    const setting = textElement("span", "flow-review-setting", "Pauses for review");
+    setting.title = "Connected bricks wait until you approve this result.";
+    statusLine.append(setting);
+  }
+  face.append(statusLine);
   if (kind === "running") {
     const progress = document.createElement("span");
     progress.className = "flow-progress";

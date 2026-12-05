@@ -117,7 +117,7 @@ def exercise(page):
     page.evaluate("custom(['PitchTrack','InterviewRecording','InterviewVideo'])")
     assert page.locator(".rv-layout > studio-artifact-view").evaluate_all("n=>n.map(x=>x.dataset.type)") == ["PitchTrack","InterviewVideo"]
     page.evaluate("custom(['SupportingFile'])")
-    assert "no results for the selected panels" in page.locator(".rv-review").inner_text()
+    assert "No material matches this view" in page.locator(".rv-review").inner_text()
 
 
 def check_workbench(page):

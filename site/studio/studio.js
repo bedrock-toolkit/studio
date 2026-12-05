@@ -8,19 +8,26 @@ import {
 } from "./agent-coding-ui.js";
 import { createCodingEditor } from "./coding-ui.js";
 import { catalog, createStudio, readMethod } from "./engine.js";
-import { loadSample, downloadSupportingFile } from "./source.js";
+import { loadSample } from "./source.js";
 
-import { createStudy, mountStudy, materialDialog } from "./study.js";
+import { createStudy, mountStudy } from "./study.js";
 import { renderArtifact } from "./views.js";
 import { renderFindings } from "./findings.js";
 import { openLocalStudy } from "./local-study.js";
 import {
+  closeButton,
   createWorkspaceWindow,
   createViewEditor,
   defaultPresentation,
   readPresentation,
 } from "./workspace-bricks.js";
-import { createLayersRail } from "./layers-ui.js";
+import { interviewArtifacts, provenanceGraph } from "./layers-ui.js";
+import {
+  createMaterialFolder,
+  fileDownload,
+  previewFile,
+  sourceChoiceLabel,
+} from "./board-materials.js";
 
 let kit = createStudio();
 let unsubscribeKit;
@@ -280,42 +287,81 @@ function runControl(entry) {
     return null;
   const owner = interview.kit;
   const name = node ? methodFor(node).label : interview.name;
-  const scope = node ? "“" + name + "”" : "the “" + name + "” flow";
   const control = (label, run, title = label + " · " + name) => ({
     label,
     title,
     disabled: !run,
     run,
   });
-  const targets = node ? [node] : owner.nodes.filter((n) => !methodFor(n).interface);
-  if (!targets.length) return control("No methods to run", null);
-  const base = !node ? "Run flow" : node.output ? "Run again" : "Run brick";
+  const base = node ? "Run from here" : "Run flow";
   if (queue) {
     if (queue.owner === owner && (!node || queue.ids.includes(node.id)))
       return control("Stop run", stopRun, "Stop running " + queue.scope);
     return control(base, null, "Another run is in progress");
   }
-  for (const target of targets) {
-    let source = target;
-    while (source?.from) source = owner.nodes.find((n) => n.id === source.from);
-    if (source)
-      return control(
-        "Connect input",
-        () => boardUI.chooseInput(interview, source),
-        "Connect input to " + methodFor(source).label,
-      );
-  }
+
+  const branch = node ? owner.descendants(node.id) : null;
+  const scopeNodes = owner.nodes.filter(
+    (n) => !methodFor(n).interface && (!branch || branch.has(n.id)),
+  );
+  if (!scopeNodes.length) return control("No methods to run", null);
+  const targets = scopeNodes.filter((n) => owner.isAttached(n.id));
   const ordered = owner.ordered(targets);
   const next = ordered.find((n) => !n.output || awaitsReview(n, interview));
-  if (!node && !next) return control("Flow finished", null);
+  if (!next) {
+    const loose = scopeNodes.find((n) => !owner.isAttached(n.id));
+    if (loose) {
+      let missing = loose;
+      while (missing.from) missing = owner.nodes.find((n) => n.id === missing.from);
+      return control(
+        "Connect input",
+        () => boardUI.chooseInput(interview, missing),
+        "Connect input to " + methodFor(missing).label,
+      );
+    }
+    return control(node ? "Branch finished" : "Flow finished", null);
+  }
+  const scope = node ? "the branch from “" + name + "”" : "the “" + name + "” flow";
   let label = base;
-  if (next && awaitsReview(next, interview)) label = "Check result";
-  else if (next && needsChoice(next, interview)) label = choiceLabels[next.skillId];
-  const forceId = node?.output && !next ? node.id : null;
+  if (awaitsReview(next, interview)) label = "Check result";
+  else if (needsChoice(next, interview)) label = choiceLabels[next.skillId];
   const run = () => {
-    if (kit === owner) runDialog(targets, null, forceId, scope);
+    if (kit === owner) runDialog(targets, null, null, scope);
   };
-  return control(label, run, (base === "Run again" && forceId ? "Rerun " : "Run ") + scope);
+  return control(label, run, "Run unfinished bricks in " + scope);
+}
+
+function rerunControl(entry) {
+  const { interview, node } = entry || {};
+  if (!node?.output || interview !== study.active || methodFor(node).interface) return null;
+  const name = methodFor(node).label;
+  return {
+    label: "Rerun this brick…",
+    title: "Replace the current result from " + name,
+    disabled: busy(),
+    run() {
+      if (busy() || kit !== interview.kit || !node.output) return;
+      const branch = kit.descendants(node.id);
+      const later = kit.nodes.filter((n) => n.id !== node.id && n.output && branch.has(n.id));
+      openDialog(
+        "Rerun “" + name + "”?",
+        el(
+          "p",
+          "",
+          later.length
+            ? "This replaces the current result and clears the current results of " +
+                plural(later.length, "connected brick") +
+                ". Find previous results under Earlier versions in the interview folder. Choose Run from here to update these bricks afterward."
+            : "This creates a new result. Find the previous one under Earlier versions in the interview folder.",
+        ),
+        action("Rerun this brick", "button primary", () => {
+          closeDialog();
+          runDialog([node], null, node.id, "“" + name + "”");
+        }),
+        action("Cancel", "plain", closeDialog),
+      );
+    },
+  };
 }
 
 function render() {
@@ -406,7 +452,8 @@ async function execute(job) {
       if (queue !== job) return;
       const node = nodeById(id);
       if (!node) return;
-      if (awaitsReview(node) || needsChoice(node)) return waitForResearcher(job, node);
+      if (job.forceId !== id && (awaitsReview(node) || needsChoice(node)))
+        return waitForResearcher(job, node);
       if (!node.output || job.forceId === id) {
         if (methodFor(node).downloadMB && !job.consented) {
           queue = null;
@@ -691,44 +738,9 @@ function removeNode(id) {
   $("board-viewport").focus({ preventScroll: true });
 }
 
-function sourcePreview(source) {
-  const box = el("div", "source-preview");
-  if (isType(source, "SupportingFile")) {
-    box.append(
-      el("p", "", source.value.mediaType + " · " + source.value.size.toLocaleString() + " bytes"),
-      action("Download original file", "button", () => downloadSupportingFile(source)),
-    );
-    return box;
-  }
-  if (typeof source.value.text === "string") {
-    const pre = el("pre");
-    pre.tabIndex = 0;
-    pre.setAttribute("aria-label", "Source transcript");
-    const parts = source.value.segments;
-    pre.textContent = parts?.length
-      ? parts
-          .map((p) => [time(p.start), p.speaker, p.text].filter(Boolean).join(" · "))
-          .join("\n\n")
-      : source.value.text;
-    box.append(pre);
-  } else {
-    const video = isType(source, "InterviewVideo");
-    const player = el(video ? "video" : "audio");
-    player.controls = true;
-    player.preload = "metadata";
-    player.src = source.value.url;
-    if (video && source.value.poster) player.poster = source.value.poster;
-    if (video && source.value.captions) {
-      const track = el("track");
-      track.kind = "captions";
-      track.label = "English";
-      track.srclang = "en";
-      track.src = source.value.captions;
-      player.append(track);
-    }
-    box.append(player);
-  }
-  return box;
+function sourcePreview(source, options = {}) {
+  if (isType(source, "SupportingFile")) return previewFile(source);
+  return renderArtifact(source, { hideHeading: true, ...options });
 }
 
 function activateInterview(interview) {
@@ -806,20 +818,11 @@ function recordingFor(source) {
 }
 
 function lineage(node) {
-  const history = [];
-  let current = node;
-  while (current) {
-    if (current.output) history.unshift(current.output.provenance);
-    current = nodeById(current.from);
-  }
-  const source = origin(node.id);
-  if (source) history.unshift(source.provenance);
-  const recording = recordingFor(source);
-  if (recording && recording !== source) history.unshift(recording.provenance);
-  return {
-    "@context": { prov: "http://www.w3.org/ns/prov#", schema: "https://schema.org/" },
-    "@graph": history,
-  };
+  const entries = interviewArtifacts(study.active);
+  return provenanceGraph(
+    entries,
+    entries.find((entry) => entry.canonical === identity(node.output)),
+  );
 }
 
 function exportActions(node) {
@@ -1098,11 +1101,11 @@ async function openViewBrick(node, startAt) {
   const content = el("div", "view-brick");
   const hint = el("p", "muted", "Opening view…");
   const seq = ++screenSequence;
-  content.append(brickIntroduction(skill.tool, methodDetails(skill)), hint);
+  content.append(hint);
   desk.open(spec.name, content);
   if (!root) {
     hint.textContent =
-      "Connect this view to material on the workbench, then run any brick that produces its input.";
+      "Connect a recording or transcript to this view. If it comes from another brick, run that brick first.";
     return;
   }
   try {
@@ -1124,37 +1127,25 @@ async function openViewBrick(node, startAt) {
       action("Edit view brick", "button", () => editViewBrick(node)),
       action("Make a copy", "button", () => editViewBrick(node, true)),
     );
-    content.append(tools);
+    content.append(tools, methodDetails(skill));
   } catch (error) {
     hint.textContent = error.message || "This view could not open.";
   }
 }
 
-function deskIntro(name, tool, description, body) {
-  const about = el("details", "details"),
-    inner = el("div", "desk-content");
-  about.append(el("summary", "", "Methodology"), el("p", "muted", description));
-  inner.append(brickIntroduction(tool, about), body);
-  desk.open(name, inner);
-}
 function openResultsDesk() {
   renderResults(true);
-  if (!resultWindow.open) resultWindow.showModal();
+  if (!resultWindow.open) {
+    resultWindow.showModal();
+    $("results-title").focus({ preventScroll: true });
+  }
 }
 function openStudyBook() {
-  deskIntro(
-    "Study book",
-    "Brickbox · study management",
-    "This brick organizes materials and interview kits. Its comparison reports what ran in each interview.",
-    studyHost,
-  );
-  $("study-panel").querySelector("select")?.focus({ preventScroll: true });
+  desk.open("Study book", studyHost);
 }
 function openStudyFindings() {
-  deskIntro(
+  desk.open(
     "Study findings",
-    "Brickbox · cross-interview findings",
-    "Each finding comes from a kept note or an accepted code. Open its source to check the surrounding evidence.",
     renderFindings(study, { openEvidence: openFinding, download: downloadFile }),
   );
 }
@@ -1181,27 +1172,121 @@ function openMatchingReview(source, at) {
   }
 }
 
-function inspectLayer(id) {
-  const source = kit.sources.get(id);
-  if (source) {
-    desk.open(source.label, sourcePreview(source));
+function openArtifact(interview, id, { returnTo, returnLabel, at } = {}) {
+  if (!interview || (study.active !== interview && busy())) return;
+  if (study.active !== interview) study.activate(interview.id);
+  const entries = interviewArtifacts(interview);
+  const entry = entries.find((e) => e.id === id || e.canonical === id || e.inputId === id);
+  if (!entry) {
+    announce("This result is no longer in the interview.");
     return;
   }
-  const earlier = kit.history.get(id);
-  const node = earlier || nodeById(id);
-  if (!earlier && !node?.output) return;
-  const method = methodFor(node);
-  const content = el("div", "desk-content");
-  content.append(brickIntroduction(method.tool, methodDetails(method)));
-  if (earlier) {
-    const artifacts = [...kit.history.values()]
-      .map((entry) => entry.artifact)
-      .concat(allArtifacts());
-    content.append(renderArtifact(earlier.artifact, { artifacts }));
-  } else {
-    content.append(previewOutput(node));
+  const { artifact, method } = entry;
+  const title = entry.kind === "file" ? sourceChoiceLabel(interview, artifact) : artifact.label;
+  const content = el("section", "file-reader");
+  if (returnTo) content.append(action(returnLabel || "Back to folder", "file-back", returnTo));
+  const get = (ref) => entries.find((e) => e.canonical === ref?.["@id"]);
+  const parent = get(artifact.provenance["prov:wasDerivedFrom"]);
+  const earlier = get(artifact.provenance["prov:wasRevisionOf"]);
+  const go = (other, time) =>
+    openArtifact(interview, other.canonical, {
+      at: time,
+      returnLabel: "Back to " + title,
+      returnTo: () => openArtifact(interview, id, { returnTo, returnLabel, at }),
+    });
+  const related = (entry) => {
+    const seen = new Set();
+    while (entry && !seen.has(entry.canonical)) {
+      seen.add(entry.canonical);
+      if (isType(entry.artifact, "InterviewVideo") || isType(entry.artifact, "AudioRecording"))
+        return entry;
+      entry = get(entry.artifact.provenance["prov:wasDerivedFrom"]);
+    }
+  };
+  const recording = related(entry);
+  const options = {
+    hideHeading: true,
+    artifacts: entries.map((e) => e.artifact),
+    onOpenSource: recording && recording !== entry ? (_, time) => go(recording, time) : undefined,
+  };
+  const view =
+    entry.kind === "file" ? sourcePreview(artifact, options) : renderArtifact(artifact, options);
+  if (entry.earlier)
+    content.append(
+      el(
+        "p",
+        "file-version",
+        entry.kind === "file" ? "Earlier file" : "Earlier result · Version " + entry.version,
+      ),
+    );
+  content.append(view);
+  if (Number.isFinite(at)) {
+    const player = view.querySelector("video,audio");
+    if (player) {
+      const seek = () => {
+        if (Number.isFinite(player.duration))
+          player.currentTime = Math.max(0, Math.min(player.duration, at));
+      };
+      if (player.readyState >= 1) seek();
+      else player.addEventListener("loadedmetadata", seek, { once: true });
+    }
   }
-  desk.open(method.label + (earlier ? " · earlier result" : ""), content);
+  for (const [text, from] of [
+    ["Source", parent],
+    ["Previous version", earlier],
+  ]) {
+    if (!from) continue;
+    const label =
+      from.kind === "file" ? sourceChoiceLabel(interview, from.artifact) : from.artifact.label;
+    const row = el("div", "file-origin");
+    row.append(
+      el("span", "", text),
+      action(label, "file-ref", () => go(from)),
+    );
+    content.append(row);
+  }
+  const download = entry.kind === "file" && fileDownload(artifact);
+  if (download) content.append(action("Download original", "file-ref", download));
+  const inputId = entry.inputId || entry.id;
+  if (!busy() && catalog.some((m) => interview.kit.compatible(m.id, inputId)))
+    content.append(
+      action("Connect a brick", "file-ref", () => boardUI.branchFrom(interview, inputId)),
+    );
+  if (entry.nodeId && entries.some((e) => e.nodeId === entry.nodeId && e.earlier && e !== entry))
+    content.append(
+      action("Earlier versions", "file-ref", () =>
+        openFolder(interview, { section: "results", nodeId: entry.nodeId }),
+      ),
+    );
+  const info = el("details", "file-info details");
+  info.append(el("summary", "", entry.kind === "file" ? "File details" : "Result details"));
+  const dl = el("dl", "");
+  for (const [term, value] of [
+    ["Identifier", entry.canonical],
+    ["Type", artifact.type],
+    ["Made with", method?.tool],
+    ["Finished", artifact.provenance["prov:wasGeneratedBy"]?.["prov:endedAtTime"]],
+  ]) {
+    if (value) dl.append(el("dt", "", term), el("dd", "", value));
+  }
+  info.append(dl);
+  if (method) info.append(methodDetails(method));
+  if (entry.kind === "file" || entry.earlier)
+    info.append(
+      action("Download history (.jsonld)", "file-ref", () =>
+        downloadFile(
+          "history.jsonld",
+          "application/ld+json",
+          JSON.stringify(provenanceGraph(entries, entry), null, 2),
+        ),
+      ),
+    );
+  if (entry.kind === "result" && !entry.earlier) {
+    const node = interview.kit.nodes.find((n) => n.id === entry.nodeId);
+    if (node) info.append(exportActions(node));
+  }
+  content.append(info);
+  desk.open(title, content);
 }
 
 function outputCard(node, range) {
@@ -1359,19 +1444,17 @@ const study = createStudy({ canSwitch: () => !busy(), onActivate: activateInterv
 const desk = createWorkspaceWindow();
 const resultWindow = el("dialog", "workspace-window");
 resultWindow.id = "result-window";
-resultWindow.setAttribute("aria-label", "Compare and export results");
+resultWindow.setAttribute("aria-labelledby", "results-title");
 const resultHeader = el("header", "workspace-head");
+const resultTitle = $("results-title");
+resultTitle.textContent = "Compare results";
+resultTitle.tabIndex = -1;
 resultHeader.append(
-  el("h2", "", "Compare results"),
-  action("Back to workbench", "plain", () => resultWindow.close()),
+  resultTitle,
+  closeButton(() => resultWindow.close()),
 );
 const resultBody = el("div", "workspace-body");
-const resultMethod = el("details", "details");
-resultMethod.append(
-  el("summary", "", "Methodology"),
-  el("p", "", "Compare results from the same input and reopen the supporting source."),
-);
-resultBody.append(brickIntroduction("Brickbox · result comparison", resultMethod), $("results"));
+resultBody.append($("results"));
 resultWindow.append(resultHeader, resultBody);
 document.body.append(resultWindow);
 resultWindow.addEventListener("close", () =>
@@ -1394,26 +1477,30 @@ function openGoal() {
     guide,
   );
   const inner = el("div", "desk-content");
-  inner.append(brickIntroduction("Researcher · versioned study goal", notes), panel);
+  inner.append(panel, notes);
   desk.open("Research goal", inner);
 }
-function openLayers(interview) {
-  const host = el("div", "layer-body");
-  const count = el("span", "count"),
-    list = el("div");
-  count.id = "layers-count";
-  list.id = "layers-list";
-  host.append(count, list);
-  createLayersRail(host, {
-    inspect: inspectLayer,
-    branch(from, skillId) {
-      if (busy() || !kit.compatible(skillId, from)) return;
-      const id = kit.add(skillId, from);
-      desk.close();
-      boardUI.revealMethod(interview, id);
-    },
-  }).update(kit, { busy: busy(), history: [...kit.history.values()] });
-  desk.open(interview.name + " · Evidence layers", host);
+function openFolder(interview, options = {}) {
+  if (!interview || (study.active !== interview && busy())) return;
+  if (study.active !== interview) study.activate(interview.id);
+  const { section, nodeId } = options;
+  const node = interview.kit.nodes.find((n) => n.id === nodeId);
+  const title = node ? methodFor(node).label : interview.name;
+  const panel = createMaterialFolder({
+    study,
+    interview,
+    section,
+    nodeId,
+    busy,
+    onStatus: announce,
+    onInspect: (id) =>
+      openArtifact(interview, id, {
+        returnTo: () => openFolder(interview, options),
+        returnLabel: "Back to " + title,
+      }),
+    onBranch: (id) => boardUI.branchFrom(interview, id),
+  });
+  desk.open(title, panel);
 }
 function rewire(interview, node, from) {
   const affected = interview.kit.connect(node.id, from);
@@ -1432,13 +1519,13 @@ boardUI = createResearchBoard({
   closeDialog,
   desk,
   announce,
-  openLayers,
+  openFolder,
+  openArtifact,
   runControl,
+  rerunControl,
   openBrick: (node) => nodeDialog(node.id),
   rewire,
   removeNode,
-  openSource: (source) => desk.open(source.label, sourcePreview(source)),
-  reviseMaterial: () => materialDialog(document.body, study, true),
   utility: {
     goal: openGoal,
     findings: openStudyFindings,

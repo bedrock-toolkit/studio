@@ -1,6 +1,9 @@
 import { catalog, namespace } from "./engine.js";
+import { interviewArtifacts } from "./layers-ui.js";
 import {
   downloadSupportingFile,
+  fromText,
+  revisedTranscript,
   isRecordingFile,
   loadFile,
   releaseSource,
@@ -155,7 +158,7 @@ export function sourceChoiceLabel(interview, source) {
     : name;
 }
 
-function role(source) {
+export function fileRole(source) {
   switch (kindOf(source)) {
     case "InterviewVideo":
       return ["Video", "recording"];
@@ -179,19 +182,50 @@ function icon(name) {
   return svg;
 }
 
-function preview(source, element) {
-  const value = source.value,
-    kind = kindOf(source);
-  if (kind === "InterviewTranscript") {
+const canPreviewImage = (value) =>
+  rasterMime.test(value.mediaType) ||
+  (!/^image\/svg/i.test(value.mediaType) && raster.test(value.name));
+
+export function fileDownload(source) {
+  const blob = source.value.originalBlob || source.value.blob;
+  if (!blob) return null;
+  return () =>
+    downloadSupportingFile({
+      type: namespace + "SupportingFile",
+      value: { name: source.value.name || source.label, blob },
+    });
+}
+
+export function previewFile(source) {
+  const box = make("div", "material-preview");
+  const { value } = source;
+  if (kindOf(source) === "SupportingFile") {
+    if (canPreviewImage(value)) {
+      const img = make("img");
+      img.alt = value.name;
+      const url = URL.createObjectURL(value.blob);
+      img.onload = () => URL.revokeObjectURL(url);
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        box.replaceChildren(
+          make("p", "", "This image could not be opened here. Download the original to view it."),
+        );
+      };
+      img.src = url;
+      box.append(img);
+    } else {
+      box.append(make("p", "", "Download this file to open it in its own app."));
+    }
+  } else if (kindOf(source) === "InterviewTranscript") {
     const pre = make("pre", "", value.text);
     pre.tabIndex = 0;
-    element.replaceChildren(pre);
-  } else if (kind === "InterviewVideo" || kind === "AudioRecording") {
-    const player = make(kind === "InterviewVideo" ? "video" : "audio");
+    box.append(pre);
+  } else {
+    const player = make(kindOf(source) === "InterviewVideo" ? "video" : "audio");
     player.controls = true;
     player.preload = "metadata";
     player.src = value.url;
-    if (value.poster && kind === "InterviewVideo") player.poster = value.poster;
+    if (value.poster) player.poster = value.poster;
     if (value.captions) {
       const track = make("track");
       track.kind = "captions";
@@ -200,29 +234,16 @@ function preview(source, element) {
       track.src = value.captions;
       player.append(track);
     }
-    element.replaceChildren(player);
-  } else if (
-    rasterMime.test(value.mediaType) ||
-    (!/^image\/svg/i.test(value.mediaType) && raster.test(value.name))
-  ) {
-    const img = make("img");
-    img.alt = value.name;
-    const url = URL.createObjectURL(value.blob);
-    img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
-    img.addEventListener(
-      "error",
-      () => {
-        URL.revokeObjectURL(url);
-        element.replaceChildren(
-          make("p", "", "This image could not be previewed. Download it to inspect the original."),
-        );
-      },
-      { once: true },
-    );
-    img.src = url;
-    element.replaceChildren(img);
+    player.onerror = () => {
+      box.append(
+        make("p", "", "This recording could not be played here. Download the original to open it."),
+      );
+    };
+    box.append(player);
   }
+  return box;
 }
+
 // A closed folder can still be reading a dropped file when someone opens it.
 // Subscribe only for as long as its file list is in the document.
 class FolderFileList extends HTMLElement {
@@ -238,166 +259,334 @@ customElements.define("brickbox-folder-files", FolderFileList);
 export function createMaterialFolder({
   study,
   interview,
-  openSource,
+  section,
+  nodeId,
+  onInspect,
   onBranch,
   busy,
   onStatus = () => {},
 }) {
   const panel = make("section", "material-folder");
-  const drop = make("div", "material-intake");
+  const files = make("brickbox-folder-files");
+  const message = make("p", "material-message");
+  message.setAttribute("role", "status");
+  const pick = action("Add files", () => picker.click());
   const picker = make("input");
   picker.type = "file";
   picker.multiple = true;
   picker.hidden = true;
-  const pick = action("Add files", () => picker.click());
-  drop.append(pick, make("span", "", "or drop files here"), picker);
-  const files = make("brickbox-folder-files");
-  const list = make("ul", "material-list");
-  files.append(list);
-  let displayedCount;
-  list.setAttribute("aria-label", "Files in " + interview.name);
-  const message = make("p", "material-message");
-  message.setAttribute("role", "status");
+  const actions = make("div", "folder-intake");
+  actions.append(
+    pick,
+    action("Paste text", () => openEditor()),
+  );
+  const editor = make("div", "folder-editor-host");
+  const showFiles = !section || section === "files";
+  const showResults = !section || section === "results";
+  let fingerprint;
   function report(text, state) {
     message.textContent = text;
     message.dataset.state = state;
     pick.disabled = state === "working";
     onStatus(text, state);
   }
-  function recordingLink(source, recordings) {
-    const linked = source.provenance["prov:wasDerivedFrom"]?.["@id"];
-    const previous = recordings.find((r) => r.provenance["@id"] === linked);
-    const available = recordings.filter((r) => r !== previous);
-    const title = previous
-      ? "Recording: " + sourceChoiceLabel(interview, previous)
-      : "Link a recording";
-    if (!available.length) return make("p", "folder-paired", title);
-    const details = make("details", "material-pair");
-    details.append(make("summary", "", title));
-    const label = make("label", "", "Recording for " + sourceChoiceLabel(interview, source));
-    const select = make("select");
-    select.add(new Option("Choose a recording", ""));
-    for (const candidate of available)
-      select.add(new Option(sourceChoiceLabel(interview, candidate), candidate.id));
-    label.append(select);
-    const save = action("Link recording", () => {
-      if (!select.value) return;
+  function openEditor(previous) {
+    editor.replaceChildren();
+    const form = make("form", "folder-transcript-form");
+    const text = make("textarea"),
+      label = make("label", "", previous ? "Revise transcript" : "Paste transcript");
+    text.required = true;
+    text.rows = 6;
+    text.value = previous?.value.text || "";
+    label.append(text);
+    const feedback = make("span", "material-message");
+    feedback.setAttribute("role", "alert");
+    const save = make(
+      "button",
+      "material-action",
+      previous ? "Save new version" : "Save transcript",
+    );
+    save.type = "submit";
+    const field = make("input");
+    field.type = "file";
+    field.accept = ".vtt,.txt,text/vtt,text/plain";
+    field.hidden = true;
+    const load = action("Read from file", () => field.click());
+    let original = null;
+    field.onchange = async () => {
+      if (!field.files.length) return;
+      save.disabled = true;
       try {
-        const result = study.linkRecording(interview.id, source.id, select.value);
-        report(
-          result.id === source.id
-            ? "Recording linked."
-            : "Linked a new transcript version. Earlier results keep their source.",
-          "ok",
-        );
-        refresh();
-        list.querySelector('[data-source="' + CSS.escape(result.id) + '"] summary')?.focus();
+        const supplied = await loadFile(field.files[0]);
+        if (kindOf(supplied) !== "InterviewTranscript") {
+          releaseSource(supplied);
+          throw Error("Choose a text or WebVTT transcript.");
+        }
+        original = supplied;
+        text.value = supplied.value.text;
+        feedback.textContent = "";
       } catch (error) {
-        report(error.message, "error");
+        feedback.textContent = error.message;
+      } finally {
+        save.disabled = false;
       }
-    });
-    save.disabled = true;
-    select.addEventListener("change", () => {
-      save.disabled = !select.value;
-    });
-    details.append(label, save);
+    };
+    text.oninput = () => {
+      original = null;
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      try {
+        let source = original || fromText(text.value);
+        if (previous) {
+          if (!original) source.label = sourceChoiceLabel(interview, previous);
+          source = revisedTranscript(source, previous);
+        }
+        study.addMaterial([source], { interviewId: interview.id, starter: false });
+        editor.replaceChildren();
+        refresh();
+        report(previous ? "New transcript version saved." : "Transcript added.", "ok");
+        pick.focus();
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    };
+    const controls = make("div", "folder-edit-actions");
+    controls.append(
+      save,
+      load,
+      action("Cancel", () => {
+        editor.replaceChildren();
+        pick.focus();
+      }),
+      field,
+    );
+    form.append(label, controls, feedback);
+    editor.append(form);
+    text.focus();
+  }
+  function fileOptions(entry, name, recordings) {
+    const source = entry.artifact;
+    const details = make("details", "material-options");
+    const more = make("summary", "", "•••");
+    more.setAttribute("aria-label", "More actions for " + name);
+    more.title = "More actions";
+    details.append(more);
+    const menu = make("div", "material-options-body");
+    if (onBranch && catalog.some((m) => interview.kit.compatible(m.id, source.id)))
+      menu.append(action("Connect a brick", () => onBranch(source.id), "Connect " + name));
+    const download = fileDownload(source);
+    if (download) menu.append(action("Download original", download, "Download " + name));
+    if (kindOf(source) === "InterviewTranscript") {
+      menu.append(
+        action("Revise transcript", () => {
+          details.open = false;
+          openEditor(source);
+        }),
+      );
+      if (recordings.length) {
+        const previous = source.provenance["prov:wasDerivedFrom"]?.["@id"];
+        const choices = recordings.filter((r) => r.provenance["@id"] !== previous);
+        const matching = recordings.find((r) => r.provenance["@id"] === previous);
+        if (matching)
+          menu.append(
+            make("p", "paired-recording", "Linked to " + sourceChoiceLabel(interview, matching)),
+          );
+        if (choices.length) {
+          const pair = make("form", "material-pair");
+          const select = make("select"),
+            label = make("label", "", "Recording for " + name);
+          select.required = true;
+          select.add(new Option("Choose a recording", ""));
+          choices.forEach((r) => select.add(new Option(sourceChoiceLabel(interview, r), r.id)));
+          const link = make("button", "material-action", "Link recording");
+          link.type = "submit";
+          link.disabled = true;
+          select.onchange = () => {
+            link.disabled = !select.value;
+          };
+          pair.onsubmit = (e) => {
+            e.preventDefault();
+            try {
+              const linked = study.linkRecording(interview.id, source.id, select.value);
+              refresh();
+              report(
+                linked.id === source.id
+                  ? "Recording linked."
+                  : "Linked a new transcript version. Earlier results keep their source.",
+                "ok",
+              );
+              files
+                .querySelector('[data-source="' + CSS.escape(linked.id) + '"] .material-open')
+                ?.focus();
+            } catch (error) {
+              report(error.message, "error");
+            }
+          };
+          label.append(select);
+          pair.append(label, link);
+          menu.append(pair);
+        }
+      }
+    }
+    if (!menu.children.length) return null;
+    details.append(menu);
     return details;
+  }
+  function row(entry, recordings, all) {
+    const source = entry.artifact,
+      file = entry.kind === "file";
+    const name = file ? sourceChoiceLabel(interview, source) : source.label;
+    const [type, symbol] = file ? fileRole(source) : [entry.method.label, entry.method.id];
+    const duration = source.value.duration;
+    let detail = type;
+    if (file && Number.isFinite(duration))
+      detail +=
+        " · " +
+        Math.floor(duration / 60) +
+        ":" +
+        String(Math.floor(duration % 60)).padStart(2, "0");
+    if (file && type === "Captions") detail += " · " + source.value.segments.length + " cues";
+    if (!file && (entry.earlier || all.some((r) => r.nodeId === entry.nodeId && r.earlier)))
+      detail += " · Version " + entry.version + (entry.earlier ? "" : " (current)");
+    const li = make("li", "material-entry");
+    if (file) li.dataset.source = entry.id;
+    else li.dataset.result = entry.canonical;
+    const button = action(
+      "",
+      () => {
+        if (onInspect) {
+          onInspect(entry.canonical);
+          return;
+        }
+        if (!file) return;
+        const open = li.querySelector(".material-preview");
+        if (open) {
+          open.remove();
+          button.setAttribute("aria-expanded", "false");
+          return;
+        }
+        li.append(previewFile(source));
+        button.setAttribute("aria-expanded", "true");
+      },
+      "Open " + name,
+    );
+    button.className = "material-open";
+    if (!onInspect) button.setAttribute("aria-expanded", "false");
+    const glyph = make("span", "material-glyph");
+    if (file && type === "Video" && source.value.poster) {
+      const poster = make("img");
+      poster.alt = "";
+      poster.src = source.value.poster;
+      glyph.append(poster);
+    } else {
+      const names = {
+        audio: "pitch",
+        yin: "pitch",
+        "code-passages": "code",
+        "export-csv": "export",
+        "export-jsonld": "export",
+      };
+      glyph.append(icon(names[symbol] || symbol));
+    }
+    const text = make("span", "material-name");
+    text.append(make("strong", "", name), make("small", "", detail));
+    button.append(glyph, text);
+    li.append(button);
+    if (file) {
+      const opts = fileOptions(entry, name, recordings);
+      if (opts) li.append(opts);
+    }
+    return li;
+  }
+  function group(title, entries, empty, recordings, all, tools) {
+    const g = make("section", "folder-group");
+    g.setAttribute("aria-label", title);
+    const head = make("header", "folder-group-head");
+    head.append(make("h3", "", title));
+    if (tools) head.append(actions);
+    g.append(head);
+    if (tools) g.append(editor);
+    const list = make("ul", "material-list");
+    for (const entry of entries) list.append(row(entry, recordings, all));
+    if (!entries.length) list.append(make("li", "material-empty", empty));
+    g.append(list);
+    return g;
+  }
+  function signature(entries) {
+    return JSON.stringify(
+      entries.map((e) => [
+        e.id,
+        e.canonical,
+        e.earlier,
+        e.artifact.provenance["prov:wasDerivedFrom"]?.["@id"],
+      ]),
+    );
+  }
+  function refresh(entries = interviewArtifacts(interview)) {
+    fingerprint = signature(entries);
+    const oldHistory = files.querySelector(".folder-history")?.open;
+    const all = nodeId ? entries.filter((e) => e.nodeId === nodeId) : entries;
+    const current = all.filter((e) => !e.earlier);
+    const recordings = [...interview.kit.sources.values()].filter((s) =>
+      ["InterviewVideo", "AudioRecording"].includes(kindOf(s)),
+    );
+    const children = [];
+    if (showFiles)
+      children.push(
+        group(
+          "Files",
+          current.filter((e) => e.kind === "file"),
+          "Drop a recording, transcript or document here.",
+          recordings,
+          all,
+          true,
+        ),
+      );
+    if (showResults)
+      children.push(
+        group(
+          "Results",
+          current.filter((e) => e.kind === "result"),
+          "Run a brick to see its result here.",
+          recordings,
+          all,
+        ),
+      );
+    let past = all.filter(
+      (e) =>
+        e.earlier &&
+        (!section || section === "history" || (e.kind === "file" ? showFiles : showResults)),
+    );
+    if (section === "history")
+      children.push(
+        group("Earlier versions", past.reverse(), "No earlier versions yet.", recordings, all),
+      );
+    else if (past.length) {
+      const history = make("details", "folder-history");
+      history.open = oldHistory ?? Boolean(nodeId);
+      history.append(make("summary", "", "Earlier versions (" + past.length + ")"));
+      const list = make("ul", "material-list");
+      for (const entry of past.reverse()) list.append(row(entry, recordings, all));
+      history.append(list);
+      children.push(history);
+    }
+    files.replaceChildren(...children);
   }
   files.observe = () => {
     const changed = () => {
-      if (displayedCount !== interview.kit.sources.size) refresh();
+      const entries = interviewArtifacts(interview);
+      if (signature(entries) !== fingerprint) refresh(entries);
     };
     changed();
     return study.subscribe(changed);
   };
-  function refresh() {
-    displayedCount = interview.kit.sources.size;
-    list.replaceChildren();
-    const recordings = [...interview.kit.sources.values()].filter((s) =>
-      ["InterviewVideo", "AudioRecording"].includes(kindOf(s)),
-    );
-    for (const source of interview.kit.sources.values()) {
-      const value = source.value,
-        name = sourceChoiceLabel(interview, source),
-        [type, symbol] = role(source);
-      const originalName = value.name || source.label;
-      const row = make("li", "material-entry");
-      row.dataset.source = source.id;
-      const badge = make("span", "material-glyph");
-      badge.append(icon(symbol));
-      const title = make("div", "material-name");
-      const detail =
-        type === "Captions"
-          ? value.segments.length + (value.segments.length === 1 ? " cue" : " cues")
-          : Number.isFinite(value.duration)
-            ? (value.duration < 1 ? "<1" : Math.round(value.duration)) + " s"
-            : extension(originalName);
-      title.append(
-        make("strong", "", name),
-        make("small", "", type + (detail ? " · " + detail : "")),
-      );
-      const actions = make("div", "material-row-actions"),
-        holder = make("div", "material-preview");
-      holder.hidden = true;
-      const supporting = kindOf(source) === "SupportingFile";
-      if (
-        !supporting ||
-        (type === "Image" && (rasterMime.test(value.mediaType) || raster.test(originalName)))
-      ) {
-        const inspect = action(
-          "Open",
-          () => {
-            if (openSource && !supporting) {
-              openSource(source);
-              return;
-            }
-            holder.hidden = !holder.hidden;
-            inspect.setAttribute("aria-expanded", String(!holder.hidden));
-            inspect.textContent = holder.hidden ? "Open" : "Close";
-            if (holder.hidden) holder.replaceChildren();
-            else preview(source, holder);
-          },
-          "Open " + name,
-        );
-        if (!openSource || supporting) inspect.setAttribute("aria-expanded", "false");
-        actions.append(inspect);
-      }
-      if (onBranch && catalog.some((method) => interview.kit.compatible(method.id, source.id)))
-        actions.append(action("Connect", () => onBranch(source.id), "Connect " + name));
-      if (supporting || value.blob || value.originalBlob) {
-        const blob = value.blob || value.originalBlob;
-        actions.append(
-          action(
-            "Download",
-            () =>
-              downloadSupportingFile({
-                type: namespace + "SupportingFile",
-                value: { name: originalName, blob },
-              }),
-            "Download " + name,
-          ),
-        );
-      }
-      row.append(badge, title, actions, holder);
-      if (kindOf(source) === "InterviewTranscript" && recordings.length)
-        row.append(recordingLink(source, recordings));
-      list.append(row);
-    }
-    if (!list.children.length)
-      list.append(
-        make(
-          "li",
-          "material-empty",
-          "Add a recording, transcript or reference file to this interview.",
-        ),
-      );
-  }
-  const add = intake({ study, interview, busy, onStatus: report, onAdded: refresh });
-  picker.addEventListener("change", async () => {
+  const add = intake({ study, interview, busy, onStatus: report, onAdded: () => refresh() });
+  picker.onchange = async () => {
     if (picker.files.length && (await add(picker.files))) picker.value = "";
-  });
-  dropFiles(panel, add);
+  };
+  if (showFiles) dropFiles(panel, add);
   refresh();
-  panel.append(drop, message, files);
+  panel.append(message, picker, files);
   return panel;
 }

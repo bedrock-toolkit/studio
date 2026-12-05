@@ -99,14 +99,15 @@ def exercise_board(page):
     page.keyboard.press("Escape")
     choose_from_library(page,"quotes")
     d=page.locator("#dialog[open]")
-    d.get_by_label("Input material").select_option("")
-    d.get_by_role("button",name="Add brick",exact=True).click()
+    d.get_by_role("button", name="Connect later").click()
     quote=page.locator(f'.board-item[data-interview="{original}"][data-skill="quotes"]').last
     key=quote.get_attribute("data-key")
     expect(edge(key)).to_have_count(0)
     quote.locator('[data-flow-port="input"]').press("Enter")
-    d.get_by_label("Input material").select_option(skey.rsplit(":",1)[1])
-    d.get_by_role("button",name="Connect",exact=True).click()
+    # The only compatible method connects immediately. If a folder file also fits,
+    # choosing the method itself is the entire action.
+    if d.is_visible():
+        d.get_by_role("button", name="Split speaker turns", exact=True).click()
     expect(edge(key)).to_have_attribute("data-from",skey)
 
     # Create four additional interviews with independent, functioning method trees.
@@ -119,7 +120,7 @@ def exercise_board(page):
         open_item(folder)
         page.locator(".material-folder input[type=file]").set_input_files({
           "name":f"Interview-{index}.txt","mimeType":"text/plain","buffer":f"Researcher: What happened on trip {index}?".encode()})
-        expect(page.locator(".material-list")).to_contain_text(f"Interview-{index}.txt")
+        expect(page.get_by_role("region",name="Files",exact=True).locator(".material-list")).to_contain_text(f"Interview-{index}.txt")
         page.keyboard.press("Escape")
     expect(folders).to_have_count(5)
     ids=folders.evaluate_all("els=>els.map(e=>e.dataset.interview)")

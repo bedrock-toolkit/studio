@@ -189,6 +189,8 @@ export function revisedTranscript(source, previous) {
     throw new Error("Choose an earlier transcript and supply its revised words.");
   }
   const revised = makeSource("transcript-" + crypto.randomUUID(), "InterviewTranscript", source.label + " (revised)", source.value);
+  const recording = previous.provenance["prov:wasDerivedFrom"];
+  if (recording) revised.provenance["prov:wasDerivedFrom"] = { "@id": recording["@id"] };
   revised.provenance["prov:wasRevisionOf"] = { "@id": previous.provenance["@id"] };
   return revised;
 }
