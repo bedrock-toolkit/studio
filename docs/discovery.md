@@ -4,7 +4,7 @@
 
 ## What the visitor sees
 
-The hero opens with the time researchers spend moving files. The problem section follows a researcher trying to study pauses, from a code-only tool to the work of matching timestamps. Four examples show where the material for a study can live. A brick packages a method with its implementation so someone else can use it. The three steps explain how to judge the evidence, try a connection in the working kit, and envisage reusing a combination with colleagues or AI agents.
+The problem section follows a study across planning, recording and analysis. The landing page introduces bricks as tools people could try alone, combine and reuse. Comparing two transcripts against the same clip makes “best” specific to a recording and its language. Side-by-side transcription is a proposal. Visitors can already try two connected bricks on a written sample in the browser.
 
 The hero arranges five front-facing method bricks in a straight stack. “Interview analysis” names the whole structure beneath it. The video feeds each brick on the left and results return on the right, so the stack can show a composition without implying five sequential operations. The input and transcription brick use generic labels and icons. The board labels this as a concept animation. A fifteen-second loop shows each method filling and sending its output when ready. Transcription takes longest in this illustration. The timings are illustrative. The same paths, directions and labels remain available without motion.
 

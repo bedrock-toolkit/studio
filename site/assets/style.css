@@ -195,6 +195,9 @@ h1 em {
   font-style: normal;
   color: var(--blue);
 }
+.hero h1 em {
+  display: block;
+}
 .lede,
 .section-intro,
 .story-copy > p:not(.eyebrow) {
