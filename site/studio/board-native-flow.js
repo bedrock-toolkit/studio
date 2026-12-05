@@ -267,7 +267,12 @@ export function createNativeFlow({
     const open = button("", () => preview(file), "nf-file");
     open.title = "Open " + file.name;
     open.setAttribute("aria-label", open.title);
-    open.append(brickGlyph("text"), element("span", "", file.name));
+    const filename = element("span", "");
+    for (const part of file.name.split(/(?<=[._-])/)) {
+      if (filename.hasChildNodes()) filename.append(document.createElement("wbr"));
+      filename.append(part);
+    }
+    open.append(brickGlyph("text"), filename);
     open.draggable = true;
     open.dataset.fileId = identity(file.artifact);
     open.ondragstart = (event) => {

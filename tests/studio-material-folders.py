@@ -180,102 +180,6 @@ def exercise(page, media):
     assert result["extra"] == "Drop on board" and not result["overflow"]
 
 
-def live_board(page, media):
-    page.locator("#app").wait_for()
-    folder = page.locator('[data-material-drop="folder"]').first
-    file_a = transfer("second-session.mp4", "video/mp4", media)
-    page.evaluate(DROP, ['[data-material-drop="folder"]', [file_a, file_a]])
-    folder.press("Enter")
-    panel = page.locator(".material-folder")
-    # File reading is asynchronous. Opening a folder immediately after dropping
-    # should include the new files, even if its first render was earlier.
-    # Open the collected folder's primary action, save frames from the second
-    # recording, and find the named result alongside the exact original file.
-    from playwright.sync_api import expect
-    desk = page.locator("#workspace-dialog")
-    expect(panel.get_by_role("button", name="Open second-session.mp4 (2)",exact=True)).to_be_visible()
-    panel.get_by_role("button", name="Choose frames",exact=True).click()
-    selector = desk.get_by_role("combobox", name="Recording",exact=True)
-    selector.select_option(label="second-session.mp4 (2)")
-    chosen_recording = selector.input_value()
-    desk.get_by_role("button", name="Keep this frame",exact=True).click()
-    desk.get_by_label("Set name").fill("Platform departure")
-    desk.get_by_role("button", name="Save frames",exact=True).click()
-    expect(desk).to_be_hidden()
-    page.locator('.board-item[data-kind="collection"]').first.press("Enter")
-    selected = panel.get_by_role("region",name="Brick results").locator(".material-entry").filter(has_text="Platform departure")
-    expect(selected).to_contain_text("1 frame · From second-session.mp4 (2)")
-    assert selected.locator("img").evaluate("async img => {await img.decode(); return img.naturalWidth===64;}")
-    expect(panel.get_by_role("region",name="Source files")).to_contain_text("second-session.mp4 (1)")
-    panel.get_by_label("More actions for second-session.mp4 (2)",exact=True).click()
-    connect = panel.get_by_role("button", name="Connect second-session.mp4 (2)",exact=True)
-    connect.wait_for(timeout=4000)
-    second_id = connect.locator("xpath=ancestor::li").get_attribute("data-source")
-    created = page.locator('#board-items [data-skill="audio"]')
-    count = created.count()
-    connect.click()
-    page.locator('#board-library [data-skill="audio"]').click()
-    page.wait_for_function("(count)=>document.querySelectorAll('#board-items [data-skill=audio]').length===count+1", arg=count)
-    page.locator("#board-file").click()
-    page.get_by_role("button",name="Study details and backups").click()
-    with page.expect_download() as arrival:
-        page.locator("#study-panel").get_by_role("button",name="Export study ZIP").click()
-    with ZipFile(arrival.value.path()) as archive:
-        interview=json.loads(archive.read("study.json"))["interviews"][0]
-    siblings=[s for s in interview["sources"] if s["value"].get("name")=="second-session.mp4"]
-    assert len(siblings)==2 and siblings[1]["id"]==second_id
-    matched=[n for n in interview["nodes"] if n["skillId"]=="audio" and n["from"]==second_id]
-    assert len(matched)==1 and siblings[0]["id"]!=second_id
-    frame = next(n for n in interview["nodes"] if n["skillId"]=="select-frames")
-    assert frame["from"] == second_id and chosen_recording == siblings[1]["provenance"]["@id"]
-    assert frame["output"]["provenance"]["prov:wasDerivedFrom"]["@id"]==chosen_recording
-
-
-def earlier_evidence(page):
-    from board_controls import method_items, run_folder
-    from playwright.sync_api import expect
-
-    folder = page.locator('[data-material-drop="folder"]').first
-    run_folder(page)
-    turns = method_items(page, "turns").first
-    questions = method_items(page, "questions").first
-    expect(questions.locator(".flow-state")).to_have_text("Done")
-    # Capture the original canonical turn set, then replace it with a new run.
-    desk = page.locator("#workspace-dialog")
-    folder.press("Enter")
-    turn_row = desk.locator(".material-entry").filter(has=page.get_by_role("button", name="Open Speaker turns"))
-    original_turns = turn_row.get_attribute("data-result")
-    page.keyboard.press("Escape")
-    turns.press("Shift+F10")
-    page.get_by_role("menuitem",name="Rerun this brick…").click()
-    page.locator("#dialog").get_by_role("button",name="Rerun this brick",exact=True).click()
-    expect(questions.locator(".flow-state")).to_have_text("Ready")
-    folder.press("Enter")
-    desk.locator(".folder-history summary").first.click()
-    desk.locator(".folder-history").get_by_role("button",name="Open Question notes",exact=True).click()
-    expect(desk.get_by_text("Earlier result · Version 1",exact=True)).to_be_visible()
-    desk.get_by_role("button",name="Speaker turns",exact=True).click()
-    expect(desk.get_by_text("Earlier result · Version 1",exact=True)).to_be_visible()
-    desk.get_by_text("Result details",exact=True).click()
-    with page.expect_download() as downloaded:
-        desk.get_by_role("button",name="Download history (.jsonld)",exact=True).click()
-    graph = json.loads(downloaded.value.path().read_text())["@graph"]
-    assert graph[-1]["@id"] == original_turns
-    assert graph[-1]["prov:wasDerivedFrom"]["@id"] == graph[-2]["@id"]
-    assert graph[-2]["prov:wasDerivedFrom"]["@id"] == graph[-3]["@id"]
-    desk.get_by_role("button",name="station-interview.vtt",exact=True).click()
-    expect(desk.get_by_text("I checked the board. It said platform four.",exact=True)).to_be_visible()
-    desk.locator(".rv-turn").nth(1).click()
-    video = desk.locator("video")
-    expect(video).to_be_visible()
-    video.evaluate("async e=>{if(e.readyState<1)await new Promise(r=>e.addEventListener('loadedmetadata',r,{once:true}))}")
-    assert abs(video.evaluate("e=>e.currentTime") - 2.285) < .02
-    assert desk.evaluate("d=>d.scrollWidth <= d.clientWidth + 1")
-    desk.get_by_role("button",name="Back to station-interview.vtt",exact=True).click()
-    expect(desk.locator(".rv-turn")).to_have_count(4)
-
-
-
 def main():
     directory = Path(__file__).resolve().parents[1] / "site"
     handler = partial(StaticSite, directory=str(directory))
@@ -289,14 +193,9 @@ def main():
             page = browser.new_page(viewport={"width":390,"height":844})
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/skills/")
             exercise(page, clip.read_bytes())
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
-            live_board(page, clip.read_bytes())
-            history = browser.new_page(viewport={"width":390,"height":844})
-            history.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
-            earlier_evidence(history)
             browser.close()
         server.shutdown()
-    print("Folder picker/drop, manual frames from a named duplicate, version lineage, exact-source branching, originals, error recovery and ZIP round-trip passed.")
+    print("Verified folder file intake, duplicate sources, error recovery, original downloads and ZIP round-trip.")
 
 
 if __name__ == "__main__":

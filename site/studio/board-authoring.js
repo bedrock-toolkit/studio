@@ -518,6 +518,7 @@ export function createBoardAuthoring({
     owner,
     "pointerdown",
     (event) => {
+      handledTap = null;
       if (event.pointerType !== "touch" || !event.isPrimary) return;
       const control = event.target.closest("button");
       if (
@@ -543,7 +544,7 @@ export function createBoardAuthoring({
         Math.hypot(event.clientX - prev.x, event.clientY - prev.y) > 8
       )
         return;
-      handledTap = { control: prev.control, at: performance.now() };
+      handledTap = { at: performance.now() };
       stop(event);
       prev.control.click();
     },
@@ -553,13 +554,17 @@ export function createBoardAuthoring({
     owner,
     "click",
     (event) => {
+      // The tap may have opened a panel under the finger. Its compatibility
+      // click belongs to the previous control even if the browser retargets it.
       if (
+        handledTap &&
         event.detail > 0 &&
-        handledTap?.control.contains(event.target) &&
-        event.pointerType !== "mouse" &&
+        (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents || !event.pointerType) &&
         performance.now() - handledTap.at < 750
-      )
+      ) {
+        handledTap = null;
         stop(event);
+      }
     },
     { capture: true },
   );

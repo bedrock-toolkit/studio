@@ -8,7 +8,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from board_controls import add_method, method_items, run_folder
+from board_controls import add_method, method_items, open_saved_interview, run_item
 
 
 class Site(SimpleHTTPRequestHandler):
@@ -122,17 +122,15 @@ def exercise(page):
 
 def check_workbench(page):
     modal = page.locator("#dialog")
-    add_method(page, "audio", "folder")
-    add_method(page, "yin", "audio")
-    add_method(page, "label-speakers", "turns")
+    labels = add_method(page, "label-speakers", "turns")
     add_method(page, "code-passages", "turns")
-    run_folder(page)
+    run_item(page, labels)
     if modal.get_by_role("button", name="Load and run", exact=True).is_visible():
         modal.get_by_role("button", name="Load and run", exact=True).click()
     modal.get_by_label("Speaker label", exact=True).fill("Platform guide")
     modal.get_by_role("button", name="Save speaker labels", exact=True).click()
+    run_item(page, method_items(page, "code-passages"))
     modal.get_by_role("checkbox", name="Label speakers", exact=True).check()
-    modal.get_by_role("checkbox", name="Compare pitch with YIN", exact=True).check()
     assert "Platform guide" in modal.locator('[data-type="SpeakerAttributions"]').inner_text()
     modal.get_by_label("Turn", exact=True).select_option("1")
     modal.get_by_role("button", name="Use whole turn", exact=True).click()
@@ -154,7 +152,7 @@ def main():
                     page.on("pageerror", lambda e: errors.append(str(e)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/studio/vocab/")
                     exercise(page)
-                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
+                    open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/board.html")
                     check_workbench(page)
                     assert not errors, errors
                     page.close()

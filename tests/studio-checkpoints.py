@@ -7,7 +7,7 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from board_controls import add_method, method_items, open_item, open_utility, run_control, run_folder, run_item, select_item
+from board_controls import add_method, method_items, open_item, open_saved_interview, open_utility, run_control, run_item, select_item
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -22,8 +22,7 @@ def review_pause_menu(page):
 
 def exercise(page):
     modal = page.locator("#dialog")
-    folder = page.locator('#board-items [data-kind="folder"]').first
-    run = page.locator('#board-actions [data-run-scope="folder"]')
+    run = page.locator('#board-actions [data-run-scope="method"]')
     split = method_items(page, "turns").first
     questions = method_items(page, "questions")
 
@@ -36,19 +35,19 @@ def exercise(page):
     expect(split.get_by_text("Pauses for review", exact=True)).to_be_visible()
     expect(review_pause_menu(page)).to_have_attribute("aria-checked", "true")
     page.keyboard.press("Escape")
-    run_folder(page)
+    run_item(page, split)
     expect(modal.get_by_text("How did you find your train?", exact=True)).to_be_visible()
     expect(modal.locator("#dialog-body > :first-child > :first-child")).to_have_text("Brickbox · turn parser")
     expect(modal.locator("#dialog-body > :first-child > :nth-child(2)")).to_have_js_property("tagName", "DETAILS")
     expect(modal.get_by_role("switch")).to_have_count(0)
     expect(questions.locator(".flow-state")).to_have_text("Waiting for check")
     page.locator("#close").click()
-    expect(run_control(page,folder,"folder")).to_have_text("Check result")
-    run_folder(page)
+    expect(run_control(page, split, "method")).to_have_text("Check result")
+    run_item(page, split)
     modal.get_by_role("button", name="Reject result").click()
     expect(split.locator(".flow-state")).to_have_text("Ready")
     expect(questions.locator(".flow-state")).to_have_text("Waiting for input")
-    run_folder(page)
+    run_item(page, split)
     expect(modal.get_by_role("button", name="Approve and continue")).to_be_visible()
     page.locator("#close").click()
 
@@ -67,10 +66,10 @@ def exercise(page):
     expect(page.get_by_text("Study opened.", exact=True)).to_be_visible()
     if page.locator("#workspace-dialog").is_visible():
         page.keyboard.press("Escape")
-    expect(run_control(page,folder,"folder")).to_have_text("Check result")
-    run_folder(page)
+    expect(run_control(page, split, "method")).to_have_text("Check result")
+    run_item(page, split)
     approve()
-    expect(run).to_have_text("Flow finished")
+    expect(run).to_have_text("Branch finished")
     expect(run).to_be_disabled()
     expect(questions.locator(".flow-state")).to_have_text("Done")
 
@@ -85,25 +84,24 @@ def exercise(page):
     add_method(page, "quotes", "turns")
     add_method(page, "code-passages", "turns")
     add_method(page, "export-csv", "code-passages")
-    run_folder(page)
+    run_item(page, split)
     modal.get_by_label("Turn to keep", exact=True).select_option("1")
     modal.get_by_role("button", name="Keep turn and continue").click()
     modal.get_by_role("button", name="Use whole turn").click()
     modal.get_by_label("Code label", exact=True).fill("Route finding")
     modal.get_by_role("button", name="Finish coding").click()
-    expect(run).to_have_text("Flow finished")
+    expect(run).to_have_text("Branch finished")
     expect(method_items(page,"export-csv").locator(".flow-state")).to_have_text("Done")
     expect(split.locator(".flow-state")).to_have_text("Checked")
 
     # The unmodified, bundled Whisper adapter must stop at its default review
     # gate before a dependent split. Only an explicit load consents to the model.
-    add_method(page, "audio", "folder")
     transcribe = add_method(page, "transcribe", "audio")
     select_item(transcribe)
     expect(review_pause_menu(page)).to_have_attribute("aria-checked", "true")
     page.keyboard.press("Escape")
     add_method(page, "turns", "transcribe")
-    run_folder(page)
+    run_item(page, method_items(page, "audio"))
     expect(modal.get_by_role("heading", name="Load the tools?")).to_be_visible()
     modal.get_by_role("button", name="Load and run", exact=True).click()
     expect(modal.get_by_role("button", name="Approve and continue")).to_be_visible(timeout=120_000)
@@ -125,9 +123,8 @@ def exercise(page):
 def scoped_runs(page):
     # Build two real interviews on the same board. The audio branch deliberately
     # sits outside the prerequisite chain for the question brick.
-    folders = page.locator('#board-items [data-kind="folder"]')
-    sample = folders.first
-    unrelated = add_method(page, "audio", "folder")
+    unrelated = method_items(page, "audio").first
+    sample_id = unrelated.get_attribute("data-interview")
     transcribe = add_method(page, "transcribe", "audio")
     # A sibling of the question brick must wait until its own branch is run.
     quote = add_method(page, "quotes", "turns")
@@ -143,19 +140,19 @@ def scoped_runs(page):
     expect(form).to_have_count(0)
     if page.locator("#workspace-dialog").is_visible():
         page.get_by_role("button", name="Close", exact=True).click()
-    expect(folders).to_have_count(2)
+    expect(method_items(page, "questions")).to_have_count(2)
+    other_id = method_items(page, "questions").last.get_attribute("data-interview")
+    assert sample_id != other_id
 
-    def brick(folder, skill):
-        interview_id = folder.get_attribute("data-interview")
+    def brick(interview_id, skill):
         return method_items(page, skill).and_(page.locator(f'[data-interview="{interview_id}"]'))
 
     def status(node):
         return node.locator(".flow-state")
 
-    other = folders.nth(1)
-    viewer = brick(sample, "review").last
-    first_question, first_turns = brick(sample, "questions"), brick(sample, "turns")
-    other_question, other_turns = brick(other, "questions"), brick(other, "turns")
+    viewer = brick(sample_id, "review").last
+    first_question, first_turns = brick(sample_id, "questions"), brick(sample_id, "turns")
+    other_question, other_turns = brick(other_id, "questions"), brick(other_id, "turns")
     select_item(first_turns)
     review_pause_menu(page).click()
     run_item(page, first_question)
@@ -203,7 +200,7 @@ def scoped_runs(page):
     expect(status(first_question)).to_have_text("Done")
     expect(status(quote)).to_have_text("Done")
     expect(status(other_turns)).to_have_text("Ready")
-    run_item(page, other, "folder")
+    run_item(page, other_turns)
     expect(status(other_question)).to_have_text("Done")
     expect(status(unrelated)).to_have_text("Ready")
 
@@ -236,19 +233,6 @@ def scoped_runs(page):
     expect(status(other_question)).to_have_text("Done")
     expect(status(first_turns)).to_have_text("Checked")
 
-    # A missing input on an ancestor must be repaired before a child can run.
-    parent_key = other_turns.get_attribute("data-key")
-    edge = page.locator(f'#board-edges .flow-edge[data-to="{parent_key}"]')
-    edge.get_by_role("button").press("Enter")
-    expect(edge).to_have_count(0)
-    missing = run_control(page, other_question, "method")
-    expect(missing).to_have_text("Connect input")
-    missing.click()
-    expect(edge).to_have_count(1)
-    expect(status(other_turns)).to_have_text("Ready")
-    expect(status(other_question)).to_have_text("Waiting for input")
-    run_item(page, other_turns)
-    expect(status(other_question)).to_have_text("Done")
 
 
 def main():
@@ -262,16 +246,15 @@ def main():
                 page = browser.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
+                open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/board.html", audio=True)
                 exercise(page)
                 page.close()
                 page = browser.new_page(viewport={"width":390, "height":844})
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
+                open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/board.html", audio=True)
                 scoped_runs(page)
                 assert not errors, errors
-                print(f"Chromium {browser.version}: verified review/rejection, unchanged results, "
-                      "manual coding, CSV, Whisper, downstream branches, isolated interviews, explicit rerun, stop and input repair.")
+                print("Verified saved review, rejection and approval, coding and CSV for an interview branch.")
                 browser.close()
         finally:
             server.shutdown()

@@ -90,7 +90,7 @@
 .nf-file { display:flex; align-items:center; gap:5px; padding:5px; flex:1; min-width:0; overflow-wrap:anywhere; text-align:left; cursor:grab; }
 .nf-file:active { cursor:grabbing; }
 .nf-file svg { flex:none; width:17px;height:19px;color:#3e5187; }
-.nf-send-folder { flex:0 0 55px; border-left:1px solid #dde0d4; color:#2f418c; font-size:12px; }
+.nf-send-folder { flex:0 0 65px; padding:4px; border-left:1px solid #dde0d4; color:#2f418c; font-size:12px; }
 .nf-file:hover,.nf-send-folder:hover { background:#f0f3ff; }
 .board-item[data-kind="flow-brick"] [hidden] { display:none !important; }
 .board-item[data-kind="flow-brick"]:is(:focus-visible,[data-selected="true"]) .nf-face { outline:2px solid #4756ac; outline-offset:2px; }

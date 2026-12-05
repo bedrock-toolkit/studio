@@ -7,15 +7,18 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
+from board_controls import open_saved_interview
+from inline_controls import blank_rect
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *_): pass
 
 def exercise(page, url):
-    page.goto(url, wait_until="networkidle")
+    open_saved_interview(page, url)
     viewport=page.locator("#board-viewport")
     menu=page.get_by_role("menu")
     section=page.locator('.board-item[data-kind="section"]')
-    folder=page.locator('.board-item[data-kind="folder"]')
+    folder=page.locator('.board-item[data-kind="file-folder"]')
     notes=page.locator('.board-item[data-kind="note"]')
     nodes=page.locator('.board-item[data-kind="method"]')
     expect(nodes).to_have_count(3)
@@ -40,7 +43,8 @@ def exercise(page, url):
     expect(nodes).to_have_count(3)
     expect(page.locator(".flow-edge")).to_have_count(link_count)
     # Create and edit at the context point. Native text editing keeps its own menu.
-    viewport.click(position={"x":360,"y":110},button="right")
+    empty=blank_rect(page)
+    page.mouse.click(empty["x"], empty["y"], button="right")
     menu.get_by_role("menuitem",name="Add text here").click()
     text=page.get_by_role("textbox",name="Text",exact=True)
     text.fill("Revisit the timing.x")
@@ -76,21 +80,15 @@ def exercise(page, url):
     nodes.first.press("Delete")
     page.locator("#dialog").get_by_role("button",name="Cancel").click()
     expect(nodes).to_have_count(3)
+    saved_files=page.locator('.board-item[data-kind="board-file"]')
+    expect(saved_files).to_have_count(2)
     folder.press("Shift+F10")
-    expect(menu.get_by_role("menuitem",name="Evidence layers")).to_have_count(0)
+    expect(menu.get_by_role("menuitem",name="Remove",exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    folder.press("Backspace")
-    page.locator("#dialog").get_by_role("button",name="Remove",exact=True).click()
-    expect(folder).to_have_count(0)
-    expect(nodes).to_have_count(0)
-    expect(page.locator("#board-local-status")).to_have_text("Saved on this device")
+    expect(page.locator("#board-local-status")).to_have_attribute("data-state", "saved")
     page.reload(wait_until="networkidle")
-    expect(folder).to_have_count(0)
+    expect(folder).to_have_count(1)
     expect(page.locator('.board-item[data-kind="text"]')).to_contain_text("Revisit the timing.")
-    page.get_by_role("button",name="Add folder",exact=True).click()
-    page.get_by_label("Folder name").fill("Interview two")
-    page.locator("#dialog").get_by_role("button",name="Add folder").click()
-    expect(folder).to_contain_text("Interview two")
     # A direct key press on a selected plain object removes that object only.
     written = page.locator('.board-item[data-kind="text"]')
     written.press("Space")
@@ -101,7 +99,7 @@ def exercise(page, url):
 
 
 def touch_actions(page, url):
-    page.goto(url, wait_until="networkidle")
+    open_saved_interview(page, url)
     def select_by_touch(item):
         item.focus()  # Bring the object into the phone's viewport.
         # A floating toolbar may overlap part of the face at this zoom.
@@ -140,13 +138,6 @@ def touch_actions(page, url):
     more.tap()
     menu.get_by_role("menuitem", name="Remove").tap()
     expect(note).to_have_count(0)
-    folder = page.locator('.board-item[data-kind="folder"]').first
-    select_by_touch(folder)
-    more.tap()
-    expect(menu.get_by_role("menuitem", name="Evidence layers")).to_have_count(0)
-    menu.get_by_role("menuitem", name="Remove").tap()
-    modal.get_by_role("button", name="Cancel").tap()
-    expect(folder).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 if __name__=="__main__":
@@ -163,4 +154,4 @@ if __name__=="__main__":
             assert not errors,errors
             browser.close()
         server.shutdown()
-    print("Verified mouse, keyboard and 390px touch actions, native text deletion, wire disconnect, confirmed folder removal and empty-board reload.")
+    print("Verified mouse, keyboard and 390px touch actions, native text deletion, wire disconnect and saved board reload.")
