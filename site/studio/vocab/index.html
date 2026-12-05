@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" prefix="studio: https://bedrock-toolkit.github.io/studio/studio/vocab# rdfs: http://www.w3.org/2000/01/rdf-schema# rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns# prov: http://www.w3.org/ns/prov# schema: https://schema.org/">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Material types · Brickbox Studio</title>
+  <link rel="icon" href="../../assets/favicon.svg"><link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body><main class="wrap workspace">
+  <a class="underlink" href="../">Back to Studio</a>
+  <h1>What fits <em>together.</em></h1>
+  <p>The board checks what a brick needs. A written interview and a list of quotes can both contain words, but they serve different jobs. These names tell the tools which is which.</p>
+  <a class="underlink" href="../catalog.json">Open the machine-readable skill catalog</a>
+  <dl class="study-steps">
+    <div id="InterviewRecording" about="studio:InterviewRecording" typeof="rdfs:Class"><dt property="rdfs:label">Interview recording</dt><dd property="rdfs:comment">A recording offered for interview review. Its file can contain sound, pictures, or both.</dd><link property="rdfs:subClassOf" resource="prov:Entity"></div>
+    <div id="InterviewVideo" about="studio:InterviewVideo" typeof="rdfs:Class"><dt property="rdfs:label">Interview video</dt><dd property="rdfs:comment">A timed recording with pictures. A frame method needs this narrower kind of recording.</dd><link property="rdfs:subClassOf" resource="studio:InterviewRecording"></div>
+    <div id="AudioRecording" about="studio:AudioRecording" typeof="rdfs:Class"><dt property="rdfs:label">Audio recording</dt><dd property="rdfs:comment">An audio-only recording, before its sound has been decoded.</dd><link property="rdfs:subClassOf" resource="studio:InterviewRecording"></div>
+    <div id="AudioSamples" about="studio:AudioSamples" typeof="rdfs:Class"><dt property="rdfs:label">Sound samples</dt><dd property="rdfs:comment">One decoded channel and its sample rate in hertz. Pitch analysis and transcription accept this material.</dd><link property="rdfs:subClassOf" resource="prov:Entity"></div>
+    <div id="InterviewTranscript" about="studio:InterviewTranscript" typeof="rdfs:Class"><dt property="rdfs:label">Written interview</dt><dd property="rdfs:comment">Written speech with optional timed segments. Speaker identity can be unknown.</dd><link property="rdfs:subClassOf" resource="prov:Entity"></div>
+    <div id="SpeakerTurns" about="studio:SpeakerTurns" typeof="rdfs:Class"><dt property="rdfs:label">Speaker turns</dt><dd property="rdfs:comment">An ordered collection of text passages with the available speakers and times. The result records how the boundaries were obtained.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="QuoteCollection" about="studio:QuoteCollection" typeof="rdfs:Class"><dt property="rdfs:label">Kept quotes</dt><dd property="rdfs:comment">Selected source passages with their available speaker and timing information.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="QuestionNotes" about="studio:QuestionNotes" typeof="rdfs:Class"><dt property="rdfs:label">Question notes</dt><dd property="rdfs:comment">Passages selected by text rules for a researcher to review.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="PitchTrack" about="studio:PitchTrack" typeof="rdfs:Class"><dt property="rdfs:label">Pitch track</dt><dd property="rdfs:comment">Time points in seconds and estimated pitch in hertz. A missing value means no estimate at that point.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="VideoFrames" about="studio:VideoFrames" typeof="rdfs:Class"><dt property="rdfs:label">Still frames</dt><dd property="rdfs:comment">Sampled pictures linked to requested playback times.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="PoseTrack" about="studio:PoseTrack" typeof="rdfs:Class"><dt property="rdfs:label">Body landmarks</dt><dd property="rdfs:comment">Body-point estimates from sampled video frames. Frames can contain no detection.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="ResearchBrick" about="studio:ResearchBrick" typeof="rdfs:Class"><dt property="rdfs:label">Research brick</dt><dd property="rdfs:comment">A versioned skill with a callable adapter and a method card.</dd><link property="rdfs:subClassOf" resource="schema:SoftwareApplication"></div>
+    <div id="accepts" about="studio:accepts" typeof="rdf:Property"><dt property="rdfs:label">Material a brick accepts</dt></div>
+    <div id="produces" about="studio:produces" typeof="rdf:Property"><dt property="rdfs:label">Material a brick returns</dt></div>
+    <div id="evidence" about="studio:evidence" typeof="rdf:Property"><dt property="rdfs:label">Evidence for a method claim</dt></div>
+    <div id="limitation" about="studio:limitation" typeof="rdf:Property"><dt property="rdfs:label">Where a method falls short</dt></div>
+    <div id="color" about="studio:color" typeof="rdf:Property"><dt property="rdfs:label">Brick colour in this experiment</dt></div>
+    <div id="downloadMB" about="studio:downloadMB" typeof="rdf:Property"><dt property="rdfs:label">Approximate first-use download in megabytes</dt></div>
+  </dl>
+</main></body></html>

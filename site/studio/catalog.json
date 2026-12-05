@@ -1,0 +1,145 @@
+{
+  "@context": {
+    "@base": "https://bedrock-toolkit.github.io/studio/studio/",
+    "studio": "https://bedrock-toolkit.github.io/studio/studio/vocab#",
+    "schema": "https://schema.org/",
+    "id": "schema:identifier",
+    "label": "schema:name",
+    "description": "schema:description",
+    "color": "studio:color",
+    "version": "schema:softwareVersion",
+    "downloadMB": "studio:downloadMB",
+    "inputs": {
+      "@id": "studio:accepts",
+      "@type": "@id",
+      "@container": "@set"
+    },
+    "output": {
+      "@id": "studio:produces",
+      "@type": "@id"
+    }
+  },
+  "@graph": [
+    {
+      "@id": "skills/turns/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "turns",
+      "label": "Split speaker turns",
+      "description": "See who said what in a written interview.",
+      "color": "mint",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+    },
+    {
+      "@id": "skills/questions/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "questions",
+      "label": "Review questions",
+      "description": "Find questions and wording to look at more closely.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuestionNotes"
+    },
+    {
+      "@id": "skills/quotes/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "quotes",
+      "label": "Keep a quote",
+      "description": "Keep someone’s words with their place in the interview.",
+      "color": "butter",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuoteCollection"
+    },
+    {
+      "@id": "skills/audio/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "audio",
+      "label": "Take out the sound",
+      "description": "Get one sound track from an audio or video file.",
+      "color": "lavender",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewRecording"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
+    },
+    {
+      "@id": "skills/transcribe/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "transcribe",
+      "label": "Transcribe speech",
+      "description": "Use Whisper to write down English speech.",
+      "color": "apricot",
+      "version": "1.0.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
+      "downloadMB": 37.2
+    },
+    {
+      "@id": "skills/pitch/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "pitch",
+      "label": "Trace the pitch",
+      "description": "Use Praat to follow changes in voice pitch.",
+      "color": "butter",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack",
+      "downloadMB": 5.7
+    },
+    {
+      "@id": "skills/yin/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "yin",
+      "label": "Compare pitch with YIN",
+      "description": "Try a second way to measure pitch on the same sound.",
+      "color": "butter",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack"
+    },
+    {
+      "@id": "skills/frames/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "frames",
+      "label": "Take still frames",
+      "description": "Use FFmpeg to pull pictures from the video.",
+      "color": "mint",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewVideo"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#VideoFrames",
+      "downloadMB": 10.4
+    },
+    {
+      "@id": "skills/movement/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "movement",
+      "label": "Track movement",
+      "description": "Use MediaPipe to locate visible body landmarks.",
+      "color": "lavender",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewVideo"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PoseTrack",
+      "downloadMB": 15.6
+    }
+  ]
+}

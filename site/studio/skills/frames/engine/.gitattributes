@@ -1,0 +1,4 @@
+*.mjs -diff linguist-vendored
+*.wasm.gz -diff linguist-vendored
+NOTICES.txt -diff linguist-vendored
+COPYING -diff linguist-vendored

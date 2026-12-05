@@ -4,7 +4,9 @@ Bedrock is an experimental toolkit for making research methods reproducible and 
 
 ## Researcher workspace
 
-Studio is the proposed experimentation workspace. The first design exercise is to inspect a methodological claim, open the supporting passage and record a review in the skill’s methodology file. Browser execution of skills is a second use case. Synchronized interview layers and source-fragment review remain possible later studies.
+[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to run research tools on a recording or transcript in your browser. Try the station interview, choose **Run kit**, then open a result to return to the source. Add bricks to transcribe English speech, compare pitch tracks, take stills or find body landmarks. Recordings stay on the device. Refreshing clears the workbench.
+
+The [experiment notes](docs/studio-experiment.md) cover the design, nine callable skills, source code, verification and evidence limits. The [linked-data vocabulary](site/studio/vocab/) describes which artifacts can be connected.
 
 [Project direction and status](https://github.com/bedrock-toolkit/project) · [First executable skill](https://github.com/bedrock-toolkit/skills) · [Shared principles](https://github.com/bedrock-toolkit/skills/blob/main/docs/principles.md) · [Experiments](https://github.com/bedrock-toolkit/skills/blob/main/docs/experiments.md)
 
