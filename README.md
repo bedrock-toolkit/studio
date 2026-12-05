@@ -2,27 +2,15 @@
 
 Bedrock is an experimental toolkit for making research methods reproducible and usable by researchers, applications and AI agents. Its first use case is multimodal interview analysis.
 
-## Machines on the board
-
-[Open the machines side by side](https://bedrock-toolkit.github.io/studio/studio/board.html#machines). Drop the station recording onto **Prepare an interview**, or click its inlet to choose the recording. As soon as the WAV appears, drag it onto **Trace voice pitch**. The pitch measurements land in the second tray. The audio stays in the first tray so you can listen to it, download it or use it again.
-
-Move a machine by its title. **Add a machine** in the board toolbar places another copy. You can edit its bricks independently. For touch or keyboard, open an output file and choose **Send to** followed by the receiving machine’s name.
-
-## Single-machine workbench
-
-Drop the station recording onto **Prepare an interview**. Its two bricks take out the sound and transcribe the speech. The original stays in **My files**. Open the transcript in the **Output tray** to read it, drag it to an interview folder, or download the WebVTT file. Select **Keep the audio file** before the drop if you want the WAV as well. **Choose a file** gives you the same controls by touch or keyboard. [Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/)
-
-The machine can be reused on another recording. Switch machines to use a result from the tray as the next input. **Edit bricks** changes a machine. **Build a machine** in the machine picker starts a new chain with compatible bricks. Folders, machines and waiting results are stored in this browser. Download the files you want to take elsewhere. [Design and verification](docs/machine-workbench.md)
-
 ## Freeform research board
 
-The [freeform board](https://bedrock-toolkit.github.io/studio/studio/board.html) opens existing boards and supports the earlier interview workflow. Open the interview folder to find its recording and captions. Different methods can use the same material. For example, split the captions into speaker turns, or take the sound from the video and trace its pitch.
+[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/board.html). Drag a file from your computer onto empty board space. It appears where you drop it. To try the example, drag the station recording onto **Drop or choose a file** on the left of the first brick. The bricks extract the sound and transcribe it. The transcript appears in the tray on the right of the last brick.
 
-**Collected files** brings the interview’s originals and results back together. Open **Choose frames**, play the video and keep a still. A timed transcript or pitch trace from the same recording can take you to a moment worth another look. You choose which pictures to save.
+Use the brick shelf to add a method. Drag bricks into position and connect their ports. The first brick gets an inlet and the last gets a tray automatically. Draw a frame around any steps you want to name together. Choose which intermediate results to keep if you want to use them elsewhere.
 
-Use the left toolbar to add methods, interview folders, stickies, text, titles, images and sections. **Fit board** shows every flow. The board saves on this device. Open the board name and choose **Study details and backups** to transfer a study ZIP.
+Open a result to inspect it or download it. Drag it to another flow, or use **Send to folder** to file it. Folders show their contents directly on the board and can contain other folders. The board saves in this browser. Use **Study details and backups** under the board name to download a study ZIP.
 
-[Whiteboard design and verification](docs/research-board.md) · [Reading a study outside Studio](docs/portable-layers.md) · [Earlier workbench experiment](docs/layer-workbench.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
+[Board design and verification](docs/board-files-and-flows.md) · [Reading a study outside Studio](docs/portable-layers.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
 
 [Project direction and status](https://github.com/bedrock-toolkit/project) · [First executable skill](https://github.com/bedrock-toolkit/skills) · [Shared principles](https://github.com/bedrock-toolkit/skills/blob/main/docs/principles.md) · [Experiments](https://github.com/bedrock-toolkit/skills/blob/main/docs/experiments.md)
 

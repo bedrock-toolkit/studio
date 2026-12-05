@@ -28,7 +28,9 @@ CHECK = """async () => {
   const legacy=original.capture();delete legacy.board;
   const study=createStudy();await study.restore(legacy);
   assert(study.board.pendingSections.length===4,'Missing named or implicit section');
-  assert(!study.board.items.length,'Migration guessed geometry before the board was laid out');
+  assert(!study.board.items.some(item=>item.kind==='section'),'Migration guessed section geometry before the board was laid out');
+  assert(study.board.items.filter(item=>item.kind==='file-folder').length===2 &&
+    study.board.items.filter(item=>item.kind==='board-file').length===2,'Legacy interviews did not reopen as visible files');
   const ids=study.board.pendingSections.map(s=>s.id);
   const reopened=createStudy();await reopened.load(await study.serialize());
   assert(reopened.board.pendingSections.map(s=>s.id).join()===ids.join(),'Unpainted legacy sections lost stable IDs on export');

@@ -442,7 +442,7 @@ export function createBoardCamera({ viewport, world, onMove, onSelect, onChange,
       const [dx, dy] = axes[e.key];
       if (item && !holdingSpace && mode !== "hand") {
         const pos = position(item),
-          step = e.shiftKey ? 10 : 1;
+          step = e.shiftKey ? 64 : 16;
         moveItem(key, { x: pos.x + dx * step, y: pos.y + dy * step }, true);
         onSelect?.(key);
         ensureVisible(key);

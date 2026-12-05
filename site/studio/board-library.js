@@ -1,5 +1,6 @@
 // The shelf opens at the edge of the board so a brick can be dragged to a specific flow.
-import { catalog } from "./engine.js";
+import { accepts, catalog } from "./engine.js";
+import { machineSkills } from "./machine-runner.js";
 import { brickGlyph } from "./board-flows.js";
 
 const utilities = {
@@ -28,7 +29,7 @@ export function createLibrary(host, { choose, drag }) {
     host.classList.remove("placing-brick");
     anchor?.setAttribute("aria-expanded", "false");
   }
-  function open(origin, { interview, from, collected } = {}) {
+  function open(origin, { interview, from, after, at } = {}) {
     anchor = origin;
     origin?.setAttribute("aria-expanded", "true");
     const header = el("div", "board-library-head");
@@ -47,10 +48,14 @@ export function createLibrary(host, { choose, drag }) {
     const searchLabel = el("label", "brick-search-label", "Find a brick");
     searchLabel.htmlFor = search.id;
     const list = el("div", "board-library-list");
-    const context = { interview, from, fromCollection: Boolean(collected) };
-    const inputs = collected || (from ? [from] : null);
-    const methods = catalog.filter(
-      (m) => !inputs || inputs.some((id) => interview.kit.compatible(m.id, id)),
+    const context = { interview, from, after, at };
+    const inputs = from ? [from] : null;
+    const parentType = after && catalog.find((method) => method.id === after.skillId)?.output;
+    const methods = catalog.filter((method) =>
+      parentType
+        ? machineSkills.some((skill) => skill.id === method.id) &&
+          accepts(method.inputs, parentType)
+        : !inputs || inputs.some((id) => interview.kit.compatible(method.id, id)),
     );
     const groups = new Map(Object.values(familyNames).map((name) => [name, []]));
     for (const m of methods) {
@@ -65,7 +70,7 @@ export function createLibrary(host, { choose, drag }) {
         glyph: m.id,
       });
     }
-    if (!inputs)
+    if (!inputs && !after)
       groups.set(
         "Study tools",
         Object.entries(utilities).map(([utility, [name, glyph]]) => ({

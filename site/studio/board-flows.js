@@ -1,4 +1,4 @@
-import { setPileDrag } from "./board-machine-inputs.js";
+import { setPileDrag } from "./board-file-inputs.js";
 import { catalog } from "./engine.js";
 import { interviewArtifacts } from "./layers-ui.js";
 import { fileRole } from "./board-materials.js";
@@ -18,6 +18,9 @@ const sizes = {
 };
 
 function nameOf(entry) {
+  if (entry.kind === "board-file") return entry.item.name;
+  if (entry.kind === "file-folder") return entry.item.title;
+  if (entry.kind === "flow-brick") return methods.get(entry.item.skillId).label;
   if (entry.kind === "folder") return entry.interview.name;
   if (entry.kind === "collection") return "Collected files";
   return (
@@ -821,7 +824,7 @@ export function drawBoardEdges(svg, entries, remove) {
   const used = new Set();
   for (const entry of entries) {
     if (entry.kind !== "method" || !entry.node.from) continue;
-    const source = byKey.get(sourceKey(entry.interview, entry.node));
+    const source = byKey.get(entry.sourceFileKey || sourceKey(entry.interview, entry.node));
     if (!source) continue;
     used.add(entry.key);
     let wire = board.wires.get(entry.key);
@@ -830,7 +833,7 @@ export function drawBoardEdges(svg, entries, remove) {
       board.wires.set(entry.key, wire);
     }
     const material =
-      source.kind === "folder"
+      (entry.sourceFileKey || source.kind === "folder" || source.kind === "file-folder")
         ? entry.interview.kit.sources.get(entry.node.from)
         : null;
     const collected = material && entry.node.skillId === "select-frames"
@@ -881,4 +884,44 @@ export function drawBoardEdges(svg, entries, remove) {
       wire.group.remove();
       board.wires.delete(key);
     }
+}
+
+// Free-positioned bricks use the same routing and keyboard-accessible disconnect controls.
+const nativeLayers = new WeakMap();
+export function drawNativeEdges(svg, entries, disconnect, locked) {
+  let layer = nativeLayers.get(svg);
+  if (!layer) {
+    const group = svgElement("g", {class: "native-wires"});
+    svg.append(group);
+    layer = {group, wires: new Map()};
+    nativeLayers.set(svg, layer);
+  }
+  const byId = new Map(Array.from(entries.values()).filter(e => e.kind === "flow-brick").map(e => [e.item.id, e]));
+  const used = new Set();
+  for (const [id, child] of byId) {
+    const parent = byId.get(child.item.from);
+    if (!parent) continue;
+    used.add(id);
+    let wire = layer.wires.get(id);
+    if (!wire) {
+      wire = newWire(layer.group);
+      wire.caption.remove();
+      layer.wires.set(id, wire);
+    }
+    const route = wirePath(parent, child, 0);
+    for (const element of [wire.line, wire.activity, wire.hit]) element.setAttribute("d",route.path);
+    wire.handle.setAttribute("transform", "translate(" + route.handle.x + " " + route.handle.y + ")");
+    wire.entry = {node:child.item};
+    wire.remove = (_, item) => disconnect(item);
+    const description = "Disconnect " + methods.get(parent.item.skillId).label + " from " + methods.get(child.item.skillId).label;
+    wire.tooltip.textContent = description;
+    wire.sourceTitle.textContent = description;
+    wire.handle.setAttribute("aria-label",description);
+    wire.handle.setAttribute("aria-disabled",String(locked(id)));
+    wire.group.dataset.to = id;
+    wire.group.dataset.from = parent.item.id;
+  }
+  for (const [id, wire] of layer.wires) if (!used.has(id)) {
+    wire.group.remove(); layer.wires.delete(id);
+  }
 }

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from lxml import etree
 from playwright.sync_api import sync_playwright
 
-from board_controls import add_method, open_utility, run_method
+from board_controls import open_saved_interview, add_method, open_utility, run_method
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -120,7 +120,7 @@ def main():
             page = browser.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/skills/")
             result = page.evaluate(GENERATE)
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
+            open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/board.html")
             download_from_studio(page, schema)
             browser.close()
         server.shutdown()

@@ -1,3 +1,4 @@
+import { catalog } from "./engine.js";
 import { addItem, imageItem, place, removeItem, updateItem } from "./board-model.js";
 
 const kinds = {
@@ -5,9 +6,11 @@ const kinds = {
   title: "Title",
   text: "Text",
   image: "Image",
-  section: "Section",
+  section: "Frame",
   utility: "Study tool",
-  machine: "Machine",
+  "flow-brick": "Brick",
+  "file-folder": "Folder",
+  "board-file": "File",
 };
 export function boardObjectKind(item) {
   return kinds[item.kind];
@@ -32,7 +35,9 @@ const sizes = {
   image: [250, 198],
   section: [580, 320],
   utility: [215, 72],
-  machine: [360, 384],
+  "flow-brick": [224,104],
+  "file-folder": [240,160],
+  "board-file": [208,80],
 };
 export function defaultObjectSize(kind) {
   const [width, height] = sizes[kind] || sizes.note;
@@ -88,7 +93,8 @@ function localPhoto(blob, alt) {
 }
 
 export function boardObjectLabel(item) {
-  if (item.kind === "machine") return item.recipe.name;
+  if (item.kind === "flow-brick") return catalog.find(skill => skill.id === item.skillId)?.label || "Brick";
+  if (item.kind === "board-file") return item.name;
   if (item.kind === "utility") return item.title || tools[item.utility]?.name || kinds.utility;
   if (item.kind === "image") return item.title || item.text || item.name || kinds.image;
   return item.title || item.text || kinds[item.kind];
@@ -226,11 +232,11 @@ function editor({
     const control = el(heading ? "input" : "textarea");
     if (!heading) control.rows = kind === "note" ? 4 : 5;
     control.value = item?.[key] || (heading ? item?.text : "") || "";
-    const caption = { section: "Section name", note: "Note", title: "Title", text: "Text" }[kind];
+    const caption = { section: "Frame name", note: "Note", title: "Title", text: "Text" }[kind];
     read[key] = () => {
       if (!control.value.trim()) {
         control.focus();
-        throw new Error("Enter " + (kind === "section" ? "a section name." : "some text."));
+        throw new Error("Enter " + (kind === "section" ? "a frame name." : "some text."));
       }
       return control.value.trim();
     };
@@ -291,7 +297,7 @@ function editor({
     );
   form.append(layoutOnly ? layout.node.querySelector(".board-object-coordinates") : layout.node, issue, controls);
   const dialogTitle = layoutOnly
-    ? kind === "section" ? "Section layout" : "Size and position"
+    ? kind === "section" ? "Frame layout" : "Size and position"
     : (item ? "Edit " : "Add ") + kinds[kind].toLowerCase();
   openDialog(dialogTitle, form);
   preferredFocus?.focus({ preventScroll: true });

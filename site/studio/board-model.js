@@ -1,14 +1,23 @@
-import { checkArtifact } from "./engine.js";
+import { accepts, checkArtifact } from "./engine.js";
 import { machineSkills, validateMachine } from "./machine-runner.js";
 
 // The board belongs to the study. Keys for graph nodes are supplied by the
 // renderer; ordinary board objects keep their own stable ids across interviews.
-const kinds = new Set(["note", "text", "title", "image", "section", "utility", "machine"]);
+const kinds = new Set([
+  "note",
+  "text",
+  "title",
+  "image",
+  "section",
+  "utility",
+  "flow-brick",
+  "board-file",
+  "file-folder",
+]);
 const colors = new Set(["gold", "pink", "mint", "sky", "lavender"]);
 const utilities = new Set(["study", "goal", "findings", "results"]);
 const verified = new WeakMap();
-const record = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const validKey = (id) =>
   typeof id === "string" &&
   id.trim().length > 0 &&
@@ -20,18 +29,14 @@ function bad() {
 export function newBoard() {
   return {
     version: 1,
+    openFiles: true,
     positions: Object.create(null),
     items: [],
     camera: null,
   };
 }
 function bounds(position) {
-  if (
-    !record(position) ||
-    !Number.isFinite(position.x) ||
-    !Number.isFinite(position.y)
-  )
-    bad();
+  if (!record(position) || !Number.isFinite(position.x) || !Number.isFinite(position.y)) bad();
   const result = { x: position.x, y: position.y };
   for (const key of ["width", "height"]) {
     if (position[key] === undefined) continue;
@@ -64,19 +69,16 @@ export function setCamera(board, camera) {
   return board.camera;
 }
 
-const rasterError = () =>
-  new Error("Choose a PNG, JPEG or WebP image that opens on this device.");
+const rasterError = () => new Error("Choose a PNG, JPEG or WebP image that opens on this device.");
 async function checkedRaster(blob) {
   if (!(blob instanceof Blob) || !blob.size) throw rasterError();
   if (verified.has(blob)) return blob;
   const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-  const starts = (seq, offset = 0) =>
-    seq.every((value, i) => bytes[offset + i] === value);
+  const starts = (seq, offset = 0) => seq.every((value, i) => bytes[offset + i] === value);
   let mime;
   if (starts([137, 80, 78, 71, 13, 10, 26, 10])) mime = "image/png";
   else if (starts([255, 216, 255])) mime = "image/jpeg";
-  else if (starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8))
-    mime = "image/webp";
+  else if (starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8)) mime = "image/webp";
   if (
     !mime ||
     (blob.type &&
@@ -103,13 +105,8 @@ async function checkedRaster(blob) {
   } catch {
     throw rasterError();
   }
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", await image.arrayBuffer()),
-  );
-  verified.set(
-    image,
-    Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""),
-  );
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await image.arrayBuffer()));
+  verified.set(image, Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""));
   return image;
 }
 export async function imageItem(file) {
@@ -122,12 +119,12 @@ export async function imageItem(file) {
   };
 }
 
-const machineOutputTypes = new Set(machineSkills.map(skill => skill.output));
+const machineOutputTypes = new Set(machineSkills.map((skill) => skill.output));
 
-function machineData(value, outputIds) {
-  const { recipe, outputs = [] } = value;
-  validateMachine(recipe);
-  if (!validKey(recipe.id) || !Array.isArray(outputs)) bad();
+const methods = new Map(machineSkills.map((skill) => [skill.id, skill]));
+
+function outputData(outputs, outputIds) {
+  if (!Array.isArray(outputs)) bad();
   for (const result of outputs) {
     const artifact = result?.artifact;
     if (
@@ -136,23 +133,77 @@ function machineData(value, outputIds) {
       !validKey(artifact.id) ||
       artifact.provenance?.["@id"] !== artifact.id ||
       outputIds.has(artifact.id)
-    ) bad();
-    checkArtifact(artifact);
+    )
+      bad();
+    checkBoardArtifact(artifact);
     outputIds.add(artifact.id);
   }
-  return {
-    recipe: {
-      id: recipe.id,
-      name: recipe.name,
-      steps: recipe.steps.map(({ skillId, keep }) => ({ skillId, keep: keep === true })),
-    },
-    outputs: [...outputs],
-  };
+  return [...outputs];
 }
-
 function otherOutputIds(board, except) {
-  const others = board.items.filter(item => item.kind === "machine" && item.id !== except);
-  return new Set(others.flatMap(item => item.outputs.map(output => output.artifact.id)));
+  return new Set(
+    board.items
+      .filter((item) => item.kind === "flow-brick" && item.id !== except)
+      .flatMap((item) => item.outputs.map((output) => output.artifact.id)),
+  );
+}
+function checkBoardArtifact(artifact) {
+  if (!validKey(artifact?.provenance?.["@id"] || artifact?.id)) bad();
+  checkArtifact(artifact);
+  if (
+    artifact.type.endsWith("#VideoFrames") &&
+    artifact.value.frames.some(
+      (frame) => !/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=\s]+$/i.test(frame.url),
+    )
+  )
+    bad();
+}
+export function restoreBoardArtifact(artifact) {
+  if (!artifact?.value) bad();
+  if (["InterviewVideo", "AudioRecording"].includes(artifact.type?.split("#").at(-1))) {
+    const { blob, name, duration, width, height } = artifact.value;
+    if (!(blob instanceof Blob) || !blob.size) bad();
+    const value = { blob, name, duration, width, height, url: "" };
+    if (
+      artifact.provenance?.["@id"] ===
+      new URL("./samples/station-interview.webm#v1", import.meta.url).href
+    )
+      value.poster = new URL("./samples/station-poster.webp", import.meta.url).href;
+    artifact = { ...artifact, value };
+    checkBoardArtifact(artifact);
+    value.url = URL.createObjectURL(blob);
+    return artifact;
+  }
+  checkBoardArtifact(artifact);
+  return artifact;
+}
+export function releaseBoard(board) {
+  for (const item of board?.items || [])
+    if (item.kind === "board-file" && item.artifact.value.url?.startsWith("blob:"))
+      URL.revokeObjectURL(item.artifact.value.url);
+}
+function checkRelations(items, item) {
+  const parentField = item.kind === "flow-brick" ? "from" : "parentId";
+  const seen = new Set([item.id]);
+  let child = item;
+  while (child[parentField]) {
+    const parent = items.get(child[parentField]);
+    if (!parent || seen.has(parent.id)) bad();
+    if (parentField === "from") {
+      if (
+        parent.kind !== "flow-brick" ||
+        !accepts(methods.get(child.skillId).inputs, methods.get(parent.skillId).output)
+      )
+        bad();
+    } else if (parent.kind !== "file-folder") bad();
+    seen.add(parent.id);
+    child = parent;
+  }
+}
+function fieldKey(key) {
+  if (key == null) return null;
+  if (!validKey(key)) bad();
+  return key;
 }
 function itemData(value, id, outputIds) {
   if (!record(value) || !validKey(id) || !kinds.has(value.kind)) bad();
@@ -166,17 +217,27 @@ function itemData(value, id, outputIds) {
     if (!colors.has(value.color)) bad();
     item.color = value.color;
   }
-  if (item.kind === "machine") Object.assign(item, machineData(value, outputIds));
+  if (item.kind === "flow-brick") {
+    if (!methods.has(value.skillId)) bad();
+    item.skillId = value.skillId;
+    item.from = fieldKey(value.from);
+    item.keep = value.keep === true;
+    item.outputs = outputData(value.outputs ?? [], outputIds);
+  }
+  if (item.kind === "board-file" || item.kind === "file-folder")
+    item.parentId = fieldKey(value.parentId);
+  if (item.kind === "board-file") {
+    if (!validKey(value.name)) bad();
+    checkBoardArtifact(value.artifact);
+    item.name = value.name;
+    item.artifact = value.artifact;
+  }
   if (item.kind === "utility") {
     if (!utilities.has(value.utility)) bad();
     item.utility = value.utility;
   }
   if (item.kind === "image") {
-    if (
-      !verified.has(value.blob) ||
-      typeof value.name !== "string" ||
-      !value.name.trim()
-    )
+    if (!verified.has(value.blob) || typeof value.name !== "string" || !value.name.trim())
       throw rasterError();
     item.blob = value.blob;
     item.assetId = verified.get(value.blob);
@@ -189,7 +250,7 @@ export function addItem(board, descriptor, position) {
   const item = itemData(
     descriptor,
     descriptor?.id ?? crypto.randomUUID(),
-    descriptor?.kind === "machine" ? otherOutputIds(board) : undefined,
+    descriptor?.kind === "flow-brick" ? otherOutputIds(board) : undefined,
   );
   if (
     board.items.some((other) => other.id === item.id) ||
@@ -197,6 +258,7 @@ export function addItem(board, descriptor, position) {
   ) {
     throw new Error("This object is already on the board.");
   }
+  checkRelations(new Map(board.items.map((it) => [it.id, it])), item);
   const location = bounds(position);
   board.items.push(item);
   board.positions[item.id] = location;
@@ -215,15 +277,21 @@ export function updateItem(board, id, changes) {
   )
     bad();
   const next = itemData(
-    { ...item, ...changes }, id,
-    item.kind === "machine" ? otherOutputIds(board, id) : undefined,
+    { ...item, ...changes },
+    id,
+    item.kind === "flow-brick" ? otherOutputIds(board, id) : undefined,
   );
+  const byId = new Map(board.items.map((it) => [it.id, it]));
+  byId.set(id, next);
+  checkRelations(byId, next);
+  if (item.skillId !== next.skillId)
+    for (const child of board.items.filter((it) => it.from === id)) checkRelations(byId, child);
   Object.assign(item, next);
   return item;
 }
 // A display change keeps the same object, position and words.
 export function setBoardTextStyle(board, id, kind) {
-  const item = board.items.find(candidate => candidate.id === id);
+  const item = board.items.find((candidate) => candidate.id === id);
   if (!item || !["text", "title"].includes(item.kind) || !["text", "title"].includes(kind)) bad();
   if (item.kind === kind) return item;
   const previous = item.kind === "title" ? "title" : "text";
@@ -237,40 +305,133 @@ export function setBoardTextStyle(board, id, kind) {
 export function removeItem(board, id) {
   const index = board.items.findIndex((item) => item.id === id);
   if (index < 0) return false;
-  board.items.splice(index, 1);
+  const [removed] = board.items.splice(index, 1);
+  for (const item of board.items) {
+    if (item.parentId === id) item.parentId = removed.parentId || null;
+    if (item.from === id) item.from = null;
+  }
+  if (
+    removed.kind === "board-file" &&
+    removed.artifact.value.url?.startsWith("blob:") &&
+    !board.items.some((it) => it.artifact?.value.url === removed.artifact.value.url)
+  )
+    URL.revokeObjectURL(removed.artifact.value.url);
   delete board.positions[id];
   return true;
 }
 
+// A legacy recipe becomes a labelled frame with separately movable bricks.
+export function addFrameFlow(board, descriptor, at) {
+  validateMachine(descriptor);
+  const outputs = outputData(descriptor.outputs ?? [], otherOutputIds(board));
+  const stepGap = 288;
+  const frame = addItem(
+    board,
+    { kind: "section", id: descriptor.id, title: descriptor.name, color: "mint" },
+    {
+      x: at.x,
+      y: at.y,
+      width: 720 + (descriptor.steps.length - 1) * stepGap,
+      height: 368,
+    },
+  );
+  const bricks = [];
+  for (const [index, step] of descriptor.steps.entries()) {
+    bricks.push(
+      addItem(
+        board,
+        { kind: "flow-brick", skillId: step.skillId, keep: step.keep, from: bricks.at(-1)?.id },
+        { x: at.x + 224 + index * stepGap, y: at.y + 96 },
+      ),
+    );
+  }
+  for (const output of outputs) {
+    const producer = [...bricks]
+      .reverse()
+      .find((brick) => methods.get(brick.skillId).output === output.artifact.type);
+    // A recipe could be edited after producing files, so retain every historical result.
+    (producer || bricks.at(-1)).outputs.push(output);
+  }
+  return { frame, bricks };
+}
+
 export async function restoreBoard(raw) {
   const board = newBoard();
-  if (raw === undefined) return board; // Existing study files predate the canvas.
-  if (
-    !record(raw) ||
-    raw.version !== 1 ||
-    !record(raw.positions) ||
-    !Array.isArray(raw.items)
-  )
+  delete board.openFiles; // Old studies need their interview material placed on the canvas once.
+  if (raw === undefined) return board;
+  if (!record(raw) || raw.version !== 1 || !record(raw.positions) || !Array.isArray(raw.items))
     bad();
-  const ids = new Set();
-  const outputIds = new Set();
-  for (const serialized of raw.items) {
-    if (!record(serialized) || ids.has(serialized.id)) bad();
-    const value = { ...serialized };
-    if (value.kind === "image") value.blob = await checkedRaster(value.blob);
-    const item = itemData(value, value.id, outputIds);
+  if (raw.openFiles !== undefined && typeof raw.openFiles !== "boolean") bad();
+  if (raw.openFiles) board.openFiles = true;
+  if (raw.workbenchImported !== undefined) {
     if (
-      item.kind === "image" &&
-      value.assetId !== undefined &&
-      value.assetId !== item.assetId
+      typeof raw.workbenchImported !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(raw.workbenchImported)
     )
-      throw rasterError();
-    if (!Object.hasOwn(raw.positions, item.id)) bad();
-    ids.add(item.id);
-    board.items.push(item);
+      bad();
+    board.workbenchImported = raw.workbenchImported;
   }
-  for (const [key, position] of Object.entries(raw.positions))
-    place(board, key, position);
+  for (const [key, position] of Object.entries(raw.positions)) place(board, key, position);
   setCamera(board, raw.camera);
-  return board;
+  const ids = new Set(),
+    outputIds = new Set(),
+    legacy = [];
+  try {
+    for (const serialized of raw.items) {
+      if (
+        !record(serialized) ||
+        ids.has(serialized.id) ||
+        !Object.hasOwn(raw.positions, serialized.id)
+      )
+        bad();
+      ids.add(serialized.id);
+      if (serialized.kind === "machine") {
+        validateMachine(serialized.recipe);
+        if (!validKey(serialized.id)) bad();
+        legacy.push({
+          id: serialized.id,
+          name: serialized.recipe.name,
+          steps: serialized.recipe.steps,
+          outputs: outputData(serialized.outputs || [], outputIds),
+        });
+        continue;
+      }
+      const value = { ...serialized };
+      if (value.kind === "image") value.blob = await checkedRaster(value.blob);
+      if (value.kind === "board-file") {
+        if (!validKey(value.name) || !validKey(value.id)) bad();
+        fieldKey(value.parentId);
+        value.artifact = restoreBoardArtifact(value.artifact);
+      }
+      const item = itemData(value, value.id, outputIds);
+      board.items.push(item);
+      if (item.kind === "image" && value.assetId !== undefined && value.assetId !== item.assetId)
+        throw rasterError();
+    }
+    const items = new Map(board.items.map((it) => [it.id, it]));
+    for (const item of board.items) checkRelations(items, item);
+    const expanded = [];
+    for (const recipe of legacy) {
+      const position = board.positions[recipe.id];
+      delete board.positions[recipe.id];
+      const at = { ...position };
+      // A chain with its two end pieces occupies more space than the old card.
+      // Keep side-by-side chains on one row while allowing room for the wider frame.
+      for (const frame of expanded) {
+        if (
+          at.x < frame.x + frame.width + 32 &&
+          at.x + 720 + (recipe.steps.length - 1) * 288 > frame.x &&
+          at.y < frame.y + frame.height &&
+          at.y + 368 > frame.y
+        )
+          at.x = Math.ceil((frame.x + frame.width + 32) / 16) * 16;
+      }
+      const { frame } = addFrameFlow(board, recipe, at);
+      expanded.push(board.positions[frame.id]);
+    }
+    return board;
+  } catch (error) {
+    releaseBoard(board);
+    throw error;
+  }
 }

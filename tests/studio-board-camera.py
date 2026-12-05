@@ -89,8 +89,8 @@ def gestures(page):
     page.mouse.up()
     assert page.evaluate("log.move.some(m=>!m.final) && log.move.at(-1).final")
     assert page.evaluate("log.move.at(-1).x===115 && log.move.at(-1).y===114")
-    alpha.press("Shift+ArrowLeft")
-    assert page.evaluate("log.move.at(-1).x===105 && log.move.at(-1).final")
+    alpha.press("ArrowLeft")
+    assert page.evaluate("log.move.at(-1).x===99 && log.move.at(-1).final")
     # The same client distance at 2x zoom moves the brick by half as many world units.
     page.evaluate("camera.setState({x:-130,y:-140,zoom:2})")
     box = alpha.bounding_box()
@@ -99,7 +99,7 @@ def gestures(page):
     page.mouse.down()
     page.mouse.move(x+80, y+20, steps=4)
     page.mouse.up()
-    assert page.evaluate("log.move.at(-1).x===145 && log.move.at(-1).y===124")
+    assert page.evaluate("log.move.at(-1).x===139 && log.move.at(-1).y===124")
     # Space over a brick and a hand tool both move the view, preserving the brick.
     before_moves = page.evaluate("log.move.length")
     box = alpha.bounding_box()

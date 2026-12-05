@@ -28,16 +28,16 @@ def main():
             page = browser.new_page(viewport={"width":390,"height":844})
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
             board = page.locator("#board-items")
-            section = board.locator('.board-item[data-kind="section"]').filter(has_text="Interview analysis")
+            section = board.locator('.board-item[data-kind="section"]').filter(has_text="Prepare an interview")
             expect(section).to_be_attached()
             key=section.get_attribute("data-key")
             section=board.locator(f'[data-key="{key}"]')
             def methods():
-                return board.locator('.board-item[data-kind="method"]').evaluate_all("els=>Object.fromEntries(els.map(e=>[e.dataset.key,[parseFloat(e.style.left),parseFloat(e.style.top)]]))")
+                return board.locator('.board-item[data-kind="flow-brick"]').evaluate_all("els=>Object.fromEntries(els.map(e=>[e.dataset.key,[parseFloat(e.style.left),parseFloat(e.style.top)]]))")
             def edges():
                 return page.locator("#board-edges .flow-edge").evaluate_all("els=>els.map(e=>[e.dataset.from,e.dataset.to]).sort()")
             original=rectangle(section); before=methods(); wires=edges()
-            assert len(before)>=2 and len(wires)>=2
+            assert len(before)>=2 and len(wires)==1
             open_item(section)
             write_inline(page,"Listen and observe")
             expect(section).to_contain_text("Listen and observe")
@@ -81,7 +81,7 @@ def main():
             empty=board.locator('.board-item[data-kind="section"]').filter(has_text="Later")
             expect(empty).to_have_attribute("data-selected","true")
             drawn=rectangle(empty)
-            assert abs(drawn["left"]-wx)<=2 and abs(drawn["top"]-wy)<=2
+            assert drawn["left"] == round(wx/16)*16 and drawn["top"] == round(wy/16)*16
             assert abs(drawn["width"]-box["width"]/zoom)<=2 and abs(drawn["height"]-box["height"]/zoom)<=2
             empty_key=empty.get_attribute("data-key")
             after=methods()

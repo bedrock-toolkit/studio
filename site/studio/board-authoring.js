@@ -1,12 +1,13 @@
 import { addItem, removeItem, setBoardTextStyle, updateItem } from "./board-model.js";
+import { snapPoint } from "./board-grid.js";
 import { boardColors, defaultObjectSize } from "./board-objects.js";
 
 const kinds = ["note", "text", "title", "section"];
-const names = { note: "Note", text: "Text", title: "Title", section: "Section name" };
+const names = { note: "Note", text: "Text", title: "Title", section: "Frame name" };
 const wordKey = (kind) => (kind === "section" || kind === "title" ? "title" : "text");
 const hintFor = (kind) =>
   kind === "section"
-    ? "Drag to draw a section"
+    ? "Drag to draw a frame"
     : kind === "note"
       ? "Place your sticky note"
       : "Click to write";
@@ -168,7 +169,7 @@ export function createBoardAuthoring({
       note: "Write a note",
       text: "Write something",
       title: "Title",
-      section: "Section name",
+      section: "Frame name",
     }[e.kind];
     for (const control of e.host.querySelectorAll("[data-text-kind]")) {
       control.setAttribute("aria-pressed", String(control.dataset.textKind === e.kind));
@@ -221,7 +222,7 @@ export function createBoardAuthoring({
     if (!kinds.includes(kind)) return false;
     disarm();
     closeEditor();
-    const box = { ...defaultObjectSize(kind), ...position };
+    const box = item ? { ...defaultObjectSize(kind), ...position } : snapPoint({ ...defaultObjectSize(kind), ...position });
     const host = make("div", "board-inline-editor");
     host.dataset.boardInline = "";
     host.dataset.boardControl = "";

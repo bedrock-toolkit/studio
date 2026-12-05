@@ -1,4 +1,6 @@
 """Public controls used by the Studio browser regression tests."""
+from urllib.parse import urljoin
+
 from playwright.sync_api import expect
 
 
@@ -66,3 +68,27 @@ def add_method(page, skill, source):
     library.locator(f'[data-skill="{skill}"]').click()
     expect(items).to_have_count(count + 1)
     return items.last
+
+
+def open_saved_interview(page, board_url):
+    """Open a saved interview with the manual review and analysis steps already on its board."""
+    page.goto(urljoin(board_url, "source.js"))
+    page.evaluate("""async () => {
+        const {openLocalStudy} = await import('./local-study.js');
+        const {createStudy} = await import('./study.js');
+        const {loadSample} = await import('./source.js');
+        const study = createStudy();
+        const local = await openLocalStudy(study, {createInitial: async () => {
+            study.title = 'Station interview study';
+            const {addItem} = await import('./board-model.js');
+            addItem(study.board, {kind:'section',title:'Interview analysis',color:'mint'},
+                {x:-96,y:-96,width:1300,height:550});
+            addItem(study.board, {kind:'note',text:'When does the platform number change?',color:'gold'},
+                {x:700,y:316,width:205,height:128});
+            study.addInterview({name:'Station interview', sources:await loadSample(), initial:true});
+        }});
+        if (!await local.flush()) throw Error("Could not save interview fixture.");
+        local.dispose();
+        study.dispose();
+    }""")
+    page.goto(board_url)

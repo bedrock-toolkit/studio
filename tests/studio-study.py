@@ -11,6 +11,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
+from board_controls import open_saved_interview
+
 root = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("browser", root / "tests/studio-browser.py")
 browser_test = importlib.util.module_from_spec(spec)
@@ -100,7 +102,7 @@ def main():
         with sync_playwright() as pw, TemporaryDirectory() as temp:
             browser = pw.chromium.launch(executable_path=which("chromium"))
             page = browser.new_page(viewport={"width":390,"height":844})
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/board.html")
+            open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/studio/board.html")
             page.locator("#app").wait_for()
             page.evaluate(CHECK)
             page.on("dialog", lambda dialog: dialog.accept())

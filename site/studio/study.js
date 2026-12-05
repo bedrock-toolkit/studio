@@ -1,6 +1,7 @@
 import { checkSelection as checkFrames } from "./skills/select-frames/skill.js";
 import { prepareWorkbenchSections } from "./board-migration.js";
-import { newBoard, restoreBoard } from "./board-model.js";
+import { openInterviewFolders } from "./board-native-seed.js";
+import { newBoard, releaseBoard, restoreBoard, restoreBoardArtifact } from "./board-model.js";
 import { newGoal, restoreGoal } from "./goal.js";
 import { packStudy as pack, unpackStudy as unpack } from "./layer-archive.js";
 import { validateCodingArchive } from "./agent-coding-archive.js";
@@ -200,6 +201,8 @@ function allocateMaterialIds(inputs, existing = []) {
   });
 }
 
+const boardSourceId = /^board-source-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function checkInputs(inputs) {
   if (!Array.isArray(inputs)) throw new Error("Choose material for this interview.");
   const ids = new Set(),
@@ -209,6 +212,10 @@ function checkInputs(inputs) {
     const identity = item.provenance?.["@id"];
     if (typeof identity !== "string" || !identity || canonical.has(identity) || ids.has(item.id))
       throw new Error("Each new material needs its own identifier.");
+    ids.add(item.id);
+    canonical.add(identity);
+    // Board files may also be typed results selected from a brick.
+    if (boardSourceId.test(item.id)) continue;
     if (isSupportingFile(item)) {
       if (!fileIdPattern.test(item.id))
         throw new Error("Each supporting file needs its own identifier.");
@@ -218,8 +225,6 @@ function checkInputs(inputs) {
     } else if (sourceTypes[materialSlot(item.id)] !== item.type) {
       throw new Error("Choose a recording, transcript or supporting file for this interview.");
     }
-    ids.add(item.id);
-    canonical.add(identity);
   }
   const recordings = new Set(
     inputs
@@ -228,7 +233,7 @@ function checkInputs(inputs) {
   );
   for (const item of inputs) {
     const parent = item.provenance["prov:wasDerivedFrom"];
-    if (parent == null) continue;
+    if (parent == null || boardSourceId.test(item.id)) continue;
     if (
       item.type !== transcriptType ||
       typeof parent["@id"] !== "string" ||
@@ -470,6 +475,12 @@ function restoreInterview(raw) {
       )
         badFile();
       const { sampleDisplay, ...source } = saved;
+      if (boardSourceId.test(source.id)) {
+        const previous = {...source, id:source.provenance["@id"]};
+        const restored = restoreBoardArtifact(previous);
+        if (restored.value.url?.startsWith("blob:")) newUrls.push(restored.value.url);
+        return {...restored, id:source.id};
+      }
       if (isSupportingFile(source)) {
         const { blob, name, size, mediaType } = source.value;
         // The archive cannot supply a player, preview URL, or rendered HTML for a document.
@@ -947,6 +958,7 @@ export function createStudy({
           await validateCodingArchive(next.at(-1), goal);
         }
         prepareWorkbenchSections(board, next, doc.board);
+        openInterviewFolders(board, next);
         chosen = next.find((r) => r.id === doc.active) || null;
         if (!chosen && (next.length || doc.active != null)) badFile();
         guard();
@@ -956,9 +968,11 @@ export function createStudy({
           );
       } catch (error) {
         next.forEach(record => disposeInterview(record));
+        releaseBoard(board);
         throw error;
       }
       const old = records;
+      releaseBoard(study.board);
       records = next;
       study.epoch++;
       records.forEach(listen);
@@ -978,6 +992,7 @@ export function createStudy({
     dispose() {
       disposed = true;
       listeners.clear();
+      releaseBoard(study.board);
       records.forEach(record => disposeInterview(record));
       records = [];
       active = null;

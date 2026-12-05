@@ -1,13 +1,15 @@
-import { catalog, namespace, typeLabel } from "./engine.js";
+import { catalog, typeLabel } from "./engine.js";
 import { resizeHandle } from "./board-resize.js";
 import { createBoardMenu } from "./board-menu.js";
 import { createBoardAuthoring } from "./board-authoring.js";
-import { createBoardMachines } from "./board-machines.js";
-import { chooseBoardRecipes } from "./board-machine-presets.js";
-import { starterMachines } from "./machine-runner.js";
+import { createNativeFlow } from "./board-native-flow.js";
+import { createBoardFileSpace } from "./board-file-space.js";
+import { boardFileDragType } from "./board-file-inputs.js";
+import { addReviewBrick } from "./board-review-intake.js";
+import { machineSkills } from "./machine-runner.js";
+import { snapPoint } from "./board-grid.js";
 import { createBoardCamera } from "./board-camera.js";
 import {
-  collectionPosition,
   describeFlows,
   drawBoardEdges,
   filePiles,
@@ -15,7 +17,7 @@ import {
   renderFlowFace,
   updateFilePile,
 } from "./board-flows.js";
-import { addItem, imageItem, place, removeItem, setCamera } from "./board-model.js";
+import { addItem, place, removeItem, setCamera } from "./board-model.js";
 import { migrateWorkbenchSections } from "./board-migration.js";
 import {
   boardObjectLabel,
@@ -25,11 +27,12 @@ import {
   editBoardObject,
   renderBoardObject,
 } from "./board-objects.js";
-import { attachMaterialDrop, addInterviewFiles, sourceChoiceLabel } from "./board-materials.js";
-import { artifactAncestry, interviewArtifacts } from "./layers-ui.js";
+import { sourceChoiceLabel } from "./board-materials.js";
 import { createLibrary } from "./board-library.js";
 
 const methods = new Map(catalog.map((m) => [m.id, m]));
+const looseSkills = new Set(machineSkills.map((skill) => skill.id));
+const isFileItem = (item) => item && ["board-file", "file-folder"].includes(item.kind);
 const $ = (id) => document.getElementById(id);
 const lookup = (interview, id) => "method:" + interview.id + ":" + id;
 const el = (tag, text, cls) => {
@@ -66,29 +69,22 @@ const overlaps = (a, b) =>
   a.x + a.width + 16 > b.x &&
   a.y < b.y + b.height + 16 &&
   a.y + a.height + 16 > b.y;
-function nextSpace(candidate, others) {
-  const position = { ...candidate };
-  while (others.some((other) => overlaps(position, other))) position.y += position.height + 24;
-  return position;
-}
-export function seedInterviewBoard(study) {
-  const entries = describeFlows(study),
-    area = bounds(entries);
-  if (!area) return;
-  const methodsArea = bounds(
-    entries.filter((entry) => entry.kind !== "collection" && !entry.afterCollection),
-  );
-  addItem(
-    study.board,
-    { kind: "section", title: "Interview analysis", color: "mint" },
-    { x: area.x - 32, y: area.y - 62, width: area.width + 64, height: area.height + 94 },
-  );
-  addItem(
-    study.board,
-    { kind: "note", text: "What happens when the platform number changes?", color: "gold" },
-    { x: methodsArea.x + methodsArea.width - 205, y: methodsArea.y + 150, width: 205, height: 128 },
-  );
-  study.touch();
+function nextSpace(candidate, others, margins = {}) {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = margins;
+  const position = snapPoint(candidate);
+  const footprint = {
+    x: position.x - left,
+    y: position.y - top,
+    width: position.width + left + right,
+    height: position.height + top + bottom,
+  };
+  let collision;
+  while ((collision = others.find((other) => overlaps(footprint, other)))) {
+    const nextY = Math.ceil((collision.y + collision.height + 16) / 16) * 16;
+    position.y += nextY - footprint.y;
+    footprint.y = nextY;
+  }
+  return snapPoint(position);
 }
 
 export function createResearchBoard(api) {
@@ -114,124 +110,26 @@ export function createResearchBoard(api) {
     api.announce(text);
     $("status").textContent = text;
   }
-  const machines = createBoardMachines({
+  const files = createBoardFileSpace({
     study,
     openDialog,
     closeDialog,
     announce: message,
-    reveal: (id) => selectVisible(id),
+    refresh,
+    reveal: selectVisible,
+    toWorld: (x, y) => camera.toWorld(x, y),
+    sendToFlow: (file) => flow.sendFile(file),
   });
-
-  // Position the whole pair together; avoid shifting one card away from its neighbour.
-  function machineOrigin(count) {
-    const size = defaultObjectSize("machine");
-    const existing = [...entries.values()].filter((e) => e.kind === "machine");
-    if (existing.length) {
-      const area = bounds(existing);
-      return nextSpace({ x: area.x + area.width + 44, y: area.y, ...size }, [...entries.values()]);
-    }
-    const area = bounds(entries.values());
-    return area
-      ? { x: area.x, y: area.y - size.height - 260, ...size }
-      : center({ width: count * size.width + (count - 1) * 44, height: size.height });
-  }
-  function putMachine(recipe, position) {
-    return addItem(
-      study.board,
-      { kind: "machine", recipe, outputs: [] },
-      {
-        x: position.x,
-        y: position.y,
-        ...defaultObjectSize("machine"),
-      },
-    );
-  }
-  function showMachines(cards) {
-    sync();
-    const visible = cards.map((card) => entries.get(card.id)).filter(Boolean);
-    if (!visible.length) return;
-    if (viewport.clientWidth < 650) {
-      // Keep the drop target and file actions full size on touch screens.
-      camera.fit(bounds(visible.slice(0, 1)), { padding: 8 });
-    } else camera.fit(bounds(visible), { padding: 82 });
-  }
-  async function pickMachine(at) {
-    const original = study.board;
-    try {
-      const recipes = await chooseBoardRecipes();
-      if (study.board !== original) return;
-      choiceList(
-        "Add a machine",
-        recipes.map((recipe) => [recipe, recipe.name]),
-        (recipe) => {
-          if (study.board !== original) return;
-          const position = at || machineOrigin(1);
-          const neighbour = [...entries.values()].find(
-            (entry) =>
-              entry.kind === "machine" &&
-              entry.y === position.y &&
-              Math.abs(entry.x + entry.width + 44 - position.x) < 1,
-          );
-          const item = putMachine(recipe, position);
-          study.touch();
-          showMachines(neighbour ? [item, neighbour.item] : [item]);
-          rendered.get(item.id)?.wrapper.focus({ preventScroll: true });
-        },
-      );
-    } catch (error) {
-      message(error.message);
-    }
-  }
-  async function openMachineLink() {
-    const hash = location.hash;
-    if (hash !== "#machines" && !hash.startsWith("#machine=")) return;
-    const original = study.board;
-    let cards = board.items.filter((item) => item.kind === "machine");
-    try {
-      if (hash === "#machines" && !cards.length) {
-        const pair = ["prepare", "pitch"].map((id) =>
-          structuredClone(starterMachines.find((recipe) => recipe.id === id)),
-        );
-        pair[0].steps.find((step) => step.skillId === "audio").keep = true;
-        const origin = machineOrigin(pair.length);
-        const size = defaultObjectSize("machine");
-        cards = pair.map((recipe, i) =>
-          putMachine(recipe, { ...origin, x: origin.x + i * (size.width + 44) }),
-        );
-        study.touch();
-      } else if (hash !== "#machines") {
-        const id = decodeURIComponent(hash.slice(9));
-        const recipes = await chooseBoardRecipes();
-        if (study.board !== original || location.hash !== hash) return;
-        const recipe = recipes.find((recipe) => recipe.id === id);
-        if (!recipe) {
-          message("This machine could not be found. Choose Add a machine to pick another.");
-          return;
-        }
-        const same = cards.find(
-          (card) =>
-            card.recipe.id === id &&
-            card.recipe.name === recipe.name &&
-            card.recipe.steps.length === recipe.steps.length &&
-            card.recipe.steps.every(
-              (step, index) =>
-                step.skillId === recipe.steps[index].skillId &&
-                step.keep === (recipe.steps[index].keep === true),
-            ),
-        );
-        if (same) cards = [same];
-        else {
-          cards = [putMachine(recipe, machineOrigin(1))];
-          study.touch();
-        }
-      }
-      showMachines(cards);
-      // Reload should restore the saved camera, including any pan after opening the link.
-      history.replaceState(history.state, "", location.pathname + location.search);
-    } catch (error) {
-      message(error.message);
-    }
-  }
+  const flow = createNativeFlow({
+    study,
+    openDialog,
+    closeDialog,
+    announce: message,
+    refresh,
+    sendToFolder: (output) => files.sendToFolder(output),
+    reveal: selectVisible,
+    addNext: (item) => library.open(shelfButton, { after: item }),
+  });
   function activate(interview) {
     if (!interview || study.active === interview) return true;
     if (busy()) {
@@ -244,7 +142,6 @@ export function createResearchBoard(api) {
   function select(key) {
     if (key && !entries.has(key)) return;
     if (key && !activate(entries.get(key).interview)) return;
-    if (entries.get(key)?.kind === "collection") pending = null;
     if (selected !== key) {
       if (selected) rendered.get(selected)?.wrapper.removeAttribute("data-selected");
       selected = key || null;
@@ -264,13 +161,34 @@ export function createResearchBoard(api) {
   function center(size) {
     const rect = viewport.getBoundingClientRect();
     const p = camera.toWorld(rect.left + rect.width * 0.53, rect.top + rect.height * 0.5);
-    return { x: Math.round(p.x - size.width / 2), y: Math.round(p.y - size.height / 2), ...size };
+    return snapPoint({ x: p.x - size.width / 2, y: p.y - size.height / 2, ...size });
+  }
+  function footprint(entry) {
+    if (entry.kind !== "flow-brick") return entry;
+    const wrapper = rendered.get(entry.key)?.wrapper;
+    if (!wrapper) return entry;
+    const body = wrapper.getBoundingClientRect();
+    const zoom = camera.getState().zoom;
+    const parts = [...wrapper.querySelectorAll(".nf-inlet,.nf-tray,.nf-keep,.nf-port")]
+      .filter((part) => !part.hidden)
+      .map((part) => {
+        const rect = part.getBoundingClientRect();
+        return {
+          x: entry.x + (rect.left - body.left) / zoom,
+          y: entry.y + (rect.top - body.top) / zoom,
+          width: rect.width / zoom,
+          height: rect.height / zoom,
+        };
+      });
+    return bounds([entry, ...parts]);
+  }
+  function occupied(except) {
+    return [...entries.values()]
+      .filter((entry) => entry.kind !== "section" && entry.key !== except)
+      .map(footprint);
   }
   function vacant(size) {
-    return nextSpace(
-      center(size),
-      [...entries.values()].filter((e) => e.kind !== "section"),
-    );
+    return nextSpace(center(size), occupied());
   }
   function addOrEdit(kind, at, item, layoutOnly = false) {
     const options = {
@@ -295,7 +213,6 @@ export function createResearchBoard(api) {
   }
   function entryLabel(entry) {
     if (entry.item) return boardObjectLabel(entry.item);
-    if (entry.kind === "collection") return "Collected files · " + entry.interview.name;
     return entry.node
       ? entry.interview.view?.presentations?.[entry.node.id]?.name ||
           methods.get(entry.node.skillId).label
@@ -336,27 +253,14 @@ export function createResearchBoard(api) {
     if (!entry || !activate(entry.interview)) return;
     pending = null;
     updateActions();
-    if (entry.kind === "machine") machines.choose(entry.item);
+    if (entry.kind === "flow-brick") flow.inspect(entry.item);
+    else if (isFileItem(entry.item)) files.open(entry.item);
     else if (entry.node) api.openBrick(entry.node);
-    else if (entry.kind === "folder" || entry.kind === "collection") {
-      const interview = entry.interview;
-      api.openFolder(interview);
-    } else if (entry.kind === "utility") {
+    else if (entry.kind === "utility") {
       if (entry.item.utility === "results" && study.interviews.length > 1)
         pickInterview("Compare results from an interview", () => api.utility.results());
       else api.utility[entry.item.utility]();
     } else if (!authoring.edit(entry.item)) addOrEdit(entry.kind, null, entry.item);
-  }
-  function collectedInputs(interview) {
-    return interviewArtifacts(interview).filter((entry) => !entry.earlier);
-  }
-  function openCollectionLibrary(interview) {
-    if (busy() || !activate(interview)) return;
-    desk.close();
-    library.open(shelfButton, {
-      interview,
-      collected: collectedInputs(interview).map((entry) => entry.id),
-    });
   }
   function branchFrom(interview, from) {
     if (!activate(interview)) return;
@@ -372,20 +276,21 @@ export function createResearchBoard(api) {
     if (entry.node?.output || pile.length === 1) {
       api.openArtifact(entry.interview, entry.node?.output ? entry.node.id : pile[0].id);
     } else {
-      api.openFolder(entry.interview, {
-        section: entry.node ? "results" : "files",
-        nodeId: entry.node?.id,
-      });
+      choiceList(
+        "Choose a result",
+        pile.map((result) => [
+          result.canonical,
+          result.artifact.label + " · Version " + result.version,
+        ]),
+        (id) => api.openArtifact(entry.interview, id),
+      );
     }
   }
   function graphSources(interview, method, node, base) {
     const kit = interview.kit;
-    const sourceIds =
-      base?.kind === "folder"
-        ? [...kit.sources.keys()]
-        : base?.node
-          ? [base.node.id]
-          : [...kit.sources.keys(), ...kit.nodes.map((n) => n.id)];
+    const sourceIds = base?.node
+      ? [base.node.id]
+      : [...kit.sources.keys(), ...kit.nodes.map((node) => node.id)];
     return sourceIds
       .filter((id) => (node ? kit.canConnect(node.id, id) : kit.compatible(method.id, id)))
       .map((id) => {
@@ -447,15 +352,20 @@ export function createResearchBoard(api) {
   function disconnect(interview, node) {
     if (!busy()) connect(entries.get(lookup(interview, node.id)), null);
   }
-  const drawEdges = () =>
-    drawBoardEdges(
-      $("board-edges"),
-      [...entries.values()].filter((e) => e.interview),
-      disconnect,
-    );
-  function move(key, to, { final }) {
+  function drawEdges() {
+    const all = [...entries.values()];
+    drawBoardEdges($("board-edges"), all, disconnect);
+    flow.drawEdges($("board-edges"), entries);
+  }
+  function move(key, position, { final }) {
     const e = entries.get(key);
     if (!e) return;
+    const to = final ? snapPoint(position) : position;
+    if (isFileItem(e.item)) {
+      files.move(e.item, to, final);
+      if (final) sync();
+      return;
+    }
     if (e.kind === "section" && !groupMove) {
       const members = [...entries.values()].filter(
         (n) =>
@@ -518,18 +428,34 @@ export function createResearchBoard(api) {
     sync,
     announce: message,
   });
+  function canvasBounds() {
+    return bounds([...entries.values()].map(footprint));
+  }
   function resetView() {
     if (study.board.camera) camera.setState(study.board.camera);
     else if (viewport.clientWidth < 600) {
-      const first = entries.get("folder:" + study.active?.id);
-      if (!first) camera.fit(null, { silent: true });
-      else
+      const first =
+        [...entries.values()].find((entry) => entry.kind === "flow-brick" && !entry.item.from) ||
+        [...entries.values()].find((entry) => entry.kind === "board-file");
+      if (!first) camera.fit(canvasBounds(), { silent: true });
+      else {
+        const section = [...entries.values()].find(
+          (entry) =>
+            entry.kind === "section" &&
+            entry.x <= first.x &&
+            entry.y <= first.y &&
+            entry.x + entry.width >= first.x + first.width &&
+            entry.y + entry.height >= first.y + first.height,
+        );
+        const firstEdge = footprint(first).x;
+        const left = section ? Math.max(section.x, firstEdge - 48) : firstEdge;
         camera.setState({
-          x: 84 - first.x * 0.9,
-          y: viewport.clientHeight * 0.34 - first.y * 0.9,
-          zoom: 0.9,
+          x: 16 - left,
+          y: viewport.clientHeight * 0.39 - first.y,
+          zoom: 1,
         });
-    } else camera.fit(null, { silent: true, padding: 100 });
+      }
+    } else camera.fit(canvasBounds(), { silent: true, padding: 100 });
     $("board-zoom-label").textContent = Math.round(camera.getState().zoom * 100) + "%";
   }
   function makeShell(entry) {
@@ -538,12 +464,16 @@ export function createResearchBoard(api) {
     wrapper.dataset.key = entry.key;
     wrapper.dataset.kind = entry.kind;
     wrapper.setAttribute("role", "group");
-    if (entry.kind === "machine") {
-      wrapper.dataset.recipe = entry.item.recipe.id;
-      wrapper.setAttribute("aria-label", entry.item.recipe.name);
+    if (entry.kind === "flow-brick" || isFileItem(entry.item)) {
+      if (entry.kind === "flow-brick") wrapper.dataset.skill = entry.item.skillId;
+      wrapper.setAttribute("aria-label", entryLabel(entry));
       items.append(wrapper);
-      machines.mount(wrapper, entry.item);
-      return { wrapper, cleanup: () => machines.remove(entry.key) };
+      if (entry.kind === "flow-brick") {
+        flow.mount(wrapper, entry.item);
+        return { wrapper, cleanup: () => flow.remove(entry.key) };
+      }
+      files.mount(wrapper, entry.item);
+      return { wrapper };
     }
     const face = el("button", null, "board-face");
     face.type = "button";
@@ -576,15 +506,15 @@ export function createResearchBoard(api) {
     }
     const record = { wrapper, face, signature: null, cleanup: null };
     if (entry.interview) wrapper.dataset.interview = entry.interview.id;
-    if (entry.node || entry.kind === "folder") {
-      if (entry.node) wrapper.dataset.skill = entry.node.skillId;
+    if (entry.node) {
+      wrapper.dataset.skill = entry.node.skillId;
       wrapper.append(
         flowPorts(entry, {
           chooseInput: (e) => chooseInput(e.interview, e.node),
           chooseOutput: startOutput,
         }),
       );
-      if (entry.kind === "folder" || !methods.get(entry.node.skillId).interface) {
+      if (!methods.get(entry.node.skillId).interface) {
         const run = button("", () => runEntry(entry.key), "brick-run-handle");
         run.dataset.boardControl = "";
         const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -601,14 +531,6 @@ export function createResearchBoard(api) {
       wrapper.append(pile);
       record.pileButton = pile;
     }
-    if (entry.kind === "folder" || entry.kind === "collection")
-      record.cleanup = attachMaterialDrop(wrapper, {
-        study,
-        interview: entry.interview,
-        busy,
-        onStatus: message,
-        onAdded: refresh,
-      });
     items.append(wrapper);
     return record;
   }
@@ -626,62 +548,28 @@ export function createResearchBoard(api) {
       board = study.board;
       actionKey = "";
     }
-    const graph = describeFlows(study);
-    const flowItems = graph.filter((e) => e.kind !== "collection");
-    const collections = graph.filter((e) => e.kind === "collection");
-    migrateWorkbenchSections(study, flowItems);
+    const graph = describeFlows(study).filter((entry) => entry.node);
+    migrateWorkbenchSections(study, graph);
     const next = new Map();
-    const occupied = graph
-      .filter((e) => board.positions[e.key])
-      .map((e) => ({ ...e, ...board.positions[e.key] }));
-    const arranged = new Set(occupied.map((e) => e.interview));
+    const fileKeys = new Map();
+    const canonical = (artifact) => artifact.provenance?.["@id"] || artifact.id;
     for (const item of board.items) {
-      if (item.kind !== "section")
-        occupied.push({ ...defaultObjectSize(item.kind), ...board.positions[item.id] });
-    }
-    function placeMethod(entry) {
-      if (!board.positions[entry.key]) {
-        const parentKey =
-          entry.node &&
-          (entry.interview.kit.sources.has(entry.node.from)
-            ? "folder:" + entry.interview.id
-            : lookup(entry.interview, entry.node.from));
-        let parent =
-          parentKey && (next.get(parentKey) || occupied.find((e) => e.key === parentKey));
-        if (entry.afterCollection && !parent?.afterCollection)
-          parent = next.get("collection:" + entry.interview.id);
-        const proposal =
-          parent && (entry.afterCollection || arranged.has(entry.interview))
-            ? { ...entry, x: parent.x + parent.width + 88, y: parent.y }
-            : entry;
-        const position = nextSpace(proposal, occupied);
-        place(board, entry.key, { x: position.x, y: position.y });
-        occupied.push(position);
+      if (item.kind === "flow-brick") {
+        for (const output of item.outputs) fileKeys.set(canonical(output.artifact), item.id);
       }
+    }
+    // A filed copy is the clearest source. Otherwise the file lives on its output brick.
+    for (const item of board.items) {
+      if (item.kind === "board-file") fileKeys.set(canonical(item.artifact), item.id);
+    }
+    for (const entry of graph) {
+      if (!board.positions[entry.key])
+        place(board, entry.key, snapPoint({ x: entry.x, y: entry.y }));
+      const source = entry.interview.kit.sources.get(entry.node.from);
+      if (source) entry.sourceFileKey = fileKeys.get(canonical(source));
       Object.assign(entry, board.positions[entry.key]);
       next.set(entry.key, entry);
     }
-    const flowByInterview = new Map();
-    for (const entry of flowItems) {
-      if (entry.afterCollection) continue;
-      placeMethod(entry);
-      if (!flowByInterview.has(entry.interview)) flowByInterview.set(entry.interview, []);
-      flowByInterview.get(entry.interview).push(entry);
-    }
-    // Automatic outlets follow the actual, possibly hand-arranged flow. A drag
-    // saves a position just for that outlet, and its interview's other bricks stay put.
-    for (const entry of collections) {
-      const pinned = board.positions[entry.key];
-      if (pinned) Object.assign(entry, pinned);
-      else {
-        const anchor = collectionPosition(flowByInterview.get(entry.interview));
-        const position = nextSpace({ ...entry, ...anchor }, occupied);
-        Object.assign(entry, position);
-        occupied.push(entry);
-      }
-      next.set(entry.key, entry);
-    }
-    for (const entry of flowItems) if (entry.afterCollection) placeMethod(entry);
     for (const item of board.items) {
       next.set(item.id, {
         key: item.id,
@@ -714,9 +602,10 @@ export function createResearchBoard(api) {
         width: width + "px",
         height: height + "px",
       });
-      if (entry.kind === "machine") {
-        row.wrapper.setAttribute("aria-label", item.recipe.name);
-        machines.refresh(item);
+      if (entry.kind === "flow-brick" || isFileItem(item)) {
+        row.wrapper.setAttribute("aria-label", entryLabel(entry));
+        if (entry.kind === "flow-brick") flow.refresh(item);
+        else files.refresh(item);
         continue;
       }
       const signature = item
@@ -729,24 +618,22 @@ export function createResearchBoard(api) {
             item.assetId,
             item.name,
           ])
-        : entry.kind === "collection"
-          ? JSON.stringify([interview.name, entry.summary])
-          : JSON.stringify([
-              interview.name,
-              interview.kit.sources.size,
-              node?.status,
-              node?.fraction,
-              node?.from,
-              node && interview.kit.isAttached(node.id),
-              node?.output?.id,
-              interview.kit.artifact(node?.from)?.id,
-              interview.reviews.get(node?.from),
-              interview.reviewFlags.get(node?.from),
-              interview.reviews.get(node?.id),
-              interview.reviewFlags.get(node?.id),
-              entryLabel(entry),
-              interview.settings.has(node?.id),
-            ]);
+        : JSON.stringify([
+            interview.name,
+            interview.kit.sources.size,
+            node?.status,
+            node?.fraction,
+            node?.from,
+            node && interview.kit.isAttached(node.id),
+            node?.output?.id,
+            interview.kit.artifact(node?.from)?.id,
+            interview.reviews.get(node?.from),
+            interview.reviewFlags.get(node?.from),
+            interview.reviews.get(node?.id),
+            interview.reviewFlags.get(node?.id),
+            entryLabel(entry),
+            interview.settings.has(node?.id),
+          ]);
       if (signature !== row.signature || row.blob !== item?.blob) {
         row.blob = item?.blob;
         row.face.replaceChildren(item ? renderBoardObject(item) : renderFlowFace(entry));
@@ -762,15 +649,6 @@ export function createResearchBoard(api) {
         row.wrapper.setAttribute("aria-label", entryLabel(entry));
         row.face.setAttribute("aria-label", entryLabel(entry));
         if (node) row.wrapper.setAttribute("aria-describedby", "flow-status-" + entry.key);
-        if (entry.kind === "collection") {
-          const description = [
-            ...row.face.querySelectorAll(".collection-counts,.collection-preview"),
-          ]
-            .map((part) => part.textContent)
-            .join(". ");
-          row.wrapper.setAttribute("aria-description", description);
-          row.face.setAttribute("aria-description", description);
-        }
       }
       if (row.runButton) paintRunHandle(row.runButton, entry);
       if (row.pileButton) updateFilePile(row.pileButton, entry, piles.get(entry.key));
@@ -790,38 +668,64 @@ export function createResearchBoard(api) {
         sync();
       });
   }
-  function addMethod(id, { interview, from, fromCollection, target, at, drop = false } = {}) {
+  function addMethod(id, { interview, from, target, after, at, drop = false } = {}) {
     if (busy()) {
       message("Finish or stop the current run first.");
       return;
     }
-    if (!study.interviews.length && !id.startsWith("utility/")) {
-      message("Add an interview folder to use a research method.");
-      newFolder(at);
+    const context = target || (!drop && current());
+    if (looseSkills.has(id) && !interview && !target?.node && !from) {
+      const parent = target?.kind === "flow-brick" ? target : after && entries.get(after.id);
+      const frame = context?.kind === "section" ? context : null;
+      const size = defaultObjectSize("flow-brick");
+      const anchor = parent
+        ? { x: parent.x + parent.width + 96, y: parent.y }
+        : frame
+          ? { x: frame.x + 208, y: frame.y + 64 }
+          : center(size);
+      // A new root has an inlet on its left. Every new end has a tray on its right.
+      const margins = { left: parent ? 22 : 184, right: 232, top: 8, bottom: 8 };
+      const position =
+        !parent && at ? at : nextSpace({ ...size, ...anchor }, occupied(parent?.key), margins);
+      const item = addItem(
+        board,
+        { kind: "flow-brick", skillId: id, from: null, keep: false, outputs: [] },
+        snapPoint({ ...size, ...position }),
+      );
+      if (parent) {
+        try {
+          flow.connect(parent.item, item);
+        } catch (error) {
+          message(error.message);
+        }
+      }
+      study.touch();
+      selectVisible(item.id);
       return;
     }
-    const context = target || (!drop && current());
-    if (
-      !id.startsWith("utility/") &&
-      !interview &&
-      !context?.interview &&
-      study.interviews.length > 1
-    ) {
-      pickInterview("Add a brick to an interview", (r) =>
-        addMethod(id, { interview: r, from, target, at, drop }),
-      );
+    if (!id.startsWith("utility/") && !interview && !target?.node && !from) {
+      addReviewBrick({
+        study,
+        skillId: id,
+        openDialog,
+        closeDialog,
+        announce: message,
+        input: context?.kind === "board-file" ? context.item.artifact : null,
+        onAdded(record, nodeId) {
+          const key = lookup(record, nodeId);
+          place(board, key, snapPoint(at || vacant(defaultObjectSize("flow-brick"))));
+          study.touch();
+          selectVisible(key);
+        },
+      });
       return;
     }
     interview = target?.interview || interview || context?.interview || study.active;
     if (!activate(interview)) return;
     pending = null;
     if (id.startsWith("utility/")) {
-      if (fromCollection) {
-        message("Drop study tools on empty board space.");
-        return;
-      }
       const utility = id.slice(8);
-      const box = at || vacant(defaultObjectSize("utility"));
+      const box = snapPoint(at || vacant(defaultObjectSize("utility")));
       const item = addItem(board, { kind: "utility", utility }, box);
       study.touch();
       selectVisible(item.id);
@@ -840,26 +744,6 @@ export function createResearchBoard(api) {
       } catch (e) {
         message(e.message);
       }
-    }
-    if (fromCollection && (!target || target.kind === "collection")) {
-      const entries = interviewArtifacts(interview);
-      const byId = new Map(entries.map((entry) => [entry.canonical, entry]));
-      const seenLabels = new Map();
-      const choices = entries
-        .filter((entry) => !entry.earlier && kit.compatible(id, entry.id))
-        .map((entry) => {
-          if (entry.kind === "file")
-            return [entry.id, sourceChoiceLabel(interview, entry.artifact)];
-          const origin = artifactAncestry(entry, byId, "prov:wasDerivedFrom").at(-1);
-          const label = [entry.artifact.label, entry.method.label];
-          if (origin?.kind === "file") label.push(sourceChoiceLabel(interview, origin.artifact));
-          const text = label.join(" · ");
-          const number = (seenLabels.get(text) || 0) + 1;
-          seenLabels.set(text, number);
-          return [entry.id, number === 1 ? text : text + " (" + number + ")"];
-        });
-      chooseFrom("Choose an input for " + method.label, choices, create);
-      return;
     }
     if (from && !target) {
       if (kit.compatible(id, from)) create(from);
@@ -912,16 +796,20 @@ export function createResearchBoard(api) {
     button.setAttribute("aria-label", command.label + " · " + entryLabel(entry));
   }
   function removeEntry(entry) {
-    if (!entries.has(entry.key) || entry.kind === "collection") return;
-    if (entry.kind === "machine" && entry.item.outputs.length) {
+    if (!entries.has(entry.key)) return;
+    if (isFileItem(entry.item)) {
+      files.remove(entry.item);
+      return;
+    }
+    if (entry.kind === "flow-brick" && entry.item.outputs.length) {
       openDialog(
         "Remove " + entryLabel(entry) + "?",
         el(
           "p",
-          "This removes the machine and its output tray. Download any files you want to keep.",
+          "This removes the brick and its output tray. Files you sent to a folder stay on the board.",
         ),
         button("Cancel", closeDialog, "plain"),
-        button("Remove machine", () => {
+        button("Remove brick", () => {
           closeDialog();
           removeObject(entry);
         }),
@@ -943,19 +831,16 @@ export function createResearchBoard(api) {
     viewport.focus({ preventScroll: true });
     message(
       entry.kind === "section"
-        ? "Section removed. Its contents are still on the board."
+        ? "Frame removed. Its contents are still on the board."
         : "Removed from board.",
     );
   }
   function removeGraphEntry(entry) {
     if (busy() || !activate(entry.interview)) return;
-    const folder = entry.kind === "folder";
-    const dependents = folder ? 0 : entry.interview.kit.descendants(entry.node.id).size - 1;
-    const impacts = folder
-      ? "Its files, bricks, results and findings will be removed from this study."
-      : dependents
-        ? `This also removes ${dependents} connected ${dependents === 1 ? "brick" : "bricks"}. Saved results stay in the interview folder.`
-        : "Saved results stay in the interview folder.";
+    const dependents = entry.interview.kit.descendants(entry.node.id).size - 1;
+    const impacts = dependents
+      ? `This also removes ${dependents} connected ${dependents === 1 ? "brick" : "bricks"}. Saved results stay in the study.`
+      : "Saved results stay in the study.";
     openDialog(
       "Remove " + entryLabel(entry) + "?",
       el("p", impacts),
@@ -963,11 +848,7 @@ export function createResearchBoard(api) {
         "Remove",
         () => {
           if (busy() || !study.interviews.includes(entry.interview)) return;
-          if (folder) {
-            study.removeInterview(entry.interview.id);
-            closeDialog();
-            message("Interview folder removed.");
-          } else api.removeNode(entry.node.id);
+          api.removeNode(entry.node.id);
           pending = null;
           select(null);
           sync();
@@ -979,33 +860,36 @@ export function createResearchBoard(api) {
     );
   }
   function entryActions(e) {
-    if (e.kind === "machine")
-      return [
-        { label: "Choose a file", run: () => machines.choose(e.item), primary: true },
+    if (e.kind === "flow-brick") {
+      const commands = [
+        { label: "About this brick", run: () => flow.inspect(e.item), secondary: true },
+        {
+          label: "Add next brick",
+          run: () => library.open(shelfButton, { after: e.item }),
+          primary: true,
+        },
         { label: "Remove", run: () => removeEntry(e), destructive: true, secondary: true },
       ];
-    if (e.kind === "collection") {
-      const actions = [{ label: "Open folder", run: () => open(e.key), primary: true }];
-      if (e.summary.originals || e.summary.results)
-        actions.push({
-          label: "Add a brick",
-          run: () => openCollectionLibrary(e.interview),
-          disabled: busy(),
-        });
-      if (
-        [...e.interview.kit.sources.values()].some(
-          (source) => source.type === namespace + "InterviewVideo",
-        )
-      ) {
-        actions.push({
-          label: "Choose frames",
-          run: () => {
-            if (!busy() && activate(e.interview)) api.openFramePicker(e.interview);
-          },
-          disabled: busy(),
-        });
-      }
-      return actions;
+      if (!e.item.from)
+        commands.unshift({ label: "Choose a file", run: () => flow.choose(e.item) });
+      return commands;
+    }
+    if (isFileItem(e.item)) {
+      const commands =
+        e.kind === "board-file"
+          ? [
+              { label: "Open file", run: () => files.open(e.item) },
+              { label: "Send to folder", run: () => files.sendToFolder(e.item) },
+            ]
+          : [
+              { label: "Add files", run: () => files.chooseFiles(e, e.key) },
+              { label: "New folder inside", run: () => files.newFolder(e, e.key) },
+              { label: "Rename", run: () => files.open(e.item), secondary: true },
+            ];
+      return [
+        ...commands,
+        { label: "Remove", run: () => removeEntry(e), destructive: true, secondary: true },
+      ];
     }
     const editing = Boolean(e.item && e.kind !== "utility");
     const run = api.runControl(e);
@@ -1016,13 +900,6 @@ export function createResearchBoard(api) {
       commands.push({ ...run, run: () => runEntry(e.key), scope: e.kind, primary: !run.disabled });
     if (e.interview) {
       commands.push({ label: "Add brick", run: () => showLibrary(e), disabled: busy() });
-      if (e.kind === "folder" || e.node?.output) {
-        commands.push({
-          label: "Show collected files",
-          run: () => selectVisible("collection:" + e.interview.id),
-          secondary: true,
-        });
-      }
       const rerun = api.rerunControl?.(e);
       if (rerun) commands.push({ ...rerun, secondary: true });
       if (e.node && !methods.get(e.node.skillId).interface) {
@@ -1041,7 +918,7 @@ export function createResearchBoard(api) {
           e.kind === "utility"
             ? "Edit study tool"
             : e.kind === "section"
-              ? "Section layout"
+              ? "Frame layout"
               : "Size and position",
         run: () => addOrEdit(e.kind, null, e.item, e.kind !== "utility"),
         secondary: true,
@@ -1119,7 +996,10 @@ export function createResearchBoard(api) {
             label: "Disconnect",
             destructive: true,
             disabled: busy(),
-            run: () => disconnect(child.interview, child.node),
+            run: () =>
+              child.kind === "flow-brick"
+                ? flow.disconnect(child.item)
+                : disconnect(child.interview, child.node),
           },
         ],
       };
@@ -1150,73 +1030,14 @@ export function createResearchBoard(api) {
           label: "Add sticky note here",
           run: () => authoring.activate("note", { at, color: "gold" }),
         },
-        { label: "Add a machine here", run: () => pickMachine(at) },
+        { label: "Add files here", run: () => files.chooseFiles(snapPoint(at)) },
+        { label: "Add folder here", run: () => files.newFolder(snapPoint(at)) },
+        { label: "Add a brick here", run: () => library.open(shelfButton, { at }) },
         { label: "Add text here", run: () => authoring.activate("text", { at }) },
         { label: "Fit board", run: () => fitBoard() },
       ],
     };
   });
-  function newFolder(at) {
-    const form = el("form", null, "study-form"),
-      name = el("input");
-    name.required = true;
-    name.pattern = ".*\\S.*";
-    name.title = "Enter a name with at least one visible character.";
-    name.maxLength = 100;
-    name.value = "Interview " + (study.interviews.length + 1);
-    const copy = el("select");
-    copy.append(new Option("Empty folder", ""));
-    for (const r of study.interviews) copy.append(new Option("Copy flow from " + r.name, r.id));
-    const submit = el("button", "Add folder", "button primary");
-    submit.type = "submit";
-    form.append(field("Folder name", name), field("Starting flow", copy), submit);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      if (!name.value.trim()) return;
-      try {
-        const r = study.addInterview({
-          name: name.value.trim(),
-          sources: [],
-          copyFrom: copy.value || undefined,
-          starter: false,
-        });
-        positionFlow(r, at);
-        closeDialog();
-        selectVisible("folder:" + r.id);
-      } catch (err) {
-        message(err.message);
-      }
-    };
-    openDialog("Add an interview folder", form);
-    name.select();
-  }
-  function positionFlow(interview, at) {
-    const group = describeFlows(study).filter((e) => e.interview === interview),
-      folder = group.find((e) => e.kind === "folder");
-    if (!at) {
-      const earlier = study.interviews.filter((r) => r !== interview);
-      const content = [...entries.values()].filter(
-        (e) => e.interview !== interview && e.kind !== "section",
-      );
-      const previous = earlier.at(-1),
-        previousRow = earlier.at(-2);
-      const previousArea = bounds(content.filter((e) => e.interview === previous));
-      const rowArea = bounds(
-        content.filter((e) => e.interview === previousRow || e.interview === previous),
-      );
-      const first = entries.get("folder:" + earlier[0]?.id);
-      const candidate =
-        earlier.length % 2 && previousArea
-          ? { x: previousArea.x + previousArea.width + 146, y: previousArea.y }
-          : { x: first?.x || 0, y: rowArea ? rowArea.y + rowArea.height + 110 : 0 };
-      at = nextSpace({ ...bounds(group), ...candidate }, content);
-    }
-    for (const e of group) {
-      if (e.kind !== "collection")
-        place(study.board, e.key, { x: at.x + e.x - folder.x, y: at.y + e.y - folder.y });
-    }
-    study.touch();
-  }
   function fileMenu() {
     const form = el("form", null, "study-form"),
       name = el("input");
@@ -1282,19 +1103,22 @@ export function createResearchBoard(api) {
     setMode(false);
     if (kind === "method") {
       if (!$("board-library").hidden) library.close();
-      else library.open(shelfButton, { interview: current()?.interview });
+      else library.open(shelfButton, { at });
       return;
     }
     library.close();
     if (authoring.activate(kind, { at })) return;
-    if (kind === "machine") pickMachine(at);
-    else if (kind === "folder") newFolder(at);
+    const parentId = current()?.kind === "file-folder" ? current().key : null;
+    if (kind === "file")
+      files.chooseFiles(snapPoint(at || vacant(defaultObjectSize("board-file"))), parentId);
+    else if (kind === "folder")
+      files.newFolder(snapPoint(at || vacant(defaultObjectSize("file-folder"))), parentId);
     else addOrEdit(kind, at);
   }
   for (const control of document.querySelectorAll("[data-board-tool]")) {
     const kind = control.dataset.boardTool;
     control.onclick = () => tool(kind);
-    if (["image", "folder", "machine"].includes(kind)) {
+    if (["image", "folder"].includes(kind)) {
       control.draggable = true;
       control.ondragstart = (e) => e.dataTransfer.setData("application/x-brickbox-object", kind);
     }
@@ -1302,11 +1126,17 @@ export function createResearchBoard(api) {
   $("board-file").onclick = fileMenu;
   $("board-zoom-out").onclick = () => camera.zoomBy(0.8);
   $("board-zoom-in").onclick = () => camera.zoomBy(1.25);
-  const fitBoard = () => camera.fit(null, { padding: viewport.clientWidth < 600 ? 28 : 100 });
+  const fitBoard = () =>
+    camera.fit(canvasBounds(), { padding: viewport.clientWidth < 600 ? 28 : 100 });
   $("board-fit").onclick = fitBoard;
   function supported(e) {
     return [...e.dataTransfer.types].some((type) =>
-      ["Files", "application/x-brickbox-method", "application/x-brickbox-object"].includes(type),
+      [
+        "Files",
+        boardFileDragType,
+        "application/x-brickbox-method",
+        "application/x-brickbox-object",
+      ].includes(type),
     );
   }
   viewport.addEventListener("dragover", (e) => {
@@ -1316,30 +1146,15 @@ export function createResearchBoard(api) {
     if (!supported(e)) return;
     e.preventDefault();
     if (busy()) return;
-    const at = camera.toWorld(e.clientX, e.clientY),
+    const at = snapPoint(camera.toWorld(e.clientX, e.clientY)),
       where = entries.get(e.target.closest(".board-item")?.dataset.key);
     const method = e.dataTransfer.getData("application/x-brickbox-method"),
       kind = e.dataTransfer.getData("application/x-brickbox-object");
-    if (where?.kind === "collection") {
-      dragSource = null;
-      if (method) {
-        library.close();
-        addMethod(method, {
-          interview: where.interview,
-          target: where,
-          fromCollection: true,
-          drop: true,
-        });
-        return;
-      }
-      message("Drop this on empty space.");
-      return;
-    }
     if (method) {
       library.close();
       addMethod(method, {
         ...dragSource,
-        target: where?.interview ? where : null,
+        target: where?.interview || where?.kind === "flow-brick" ? where : null,
         at: where?.interview ? null : at,
         drop: true,
       });
@@ -1350,36 +1165,8 @@ export function createResearchBoard(api) {
       tool(kind, at);
       return;
     }
-    const files = [...e.dataTransfer.files],
-      input = [],
-      photos = [];
-    for (const f of files)
-      (/\.(png|jpe?g|webp)$/i.test(f.name) ||
-      ["image/png", "image/jpeg", "image/webp"].includes(f.type)
-        ? photos
-        : input
-      ).push(f);
-    const original = study.board;
     try {
-      const images = await Promise.all(photos.map(imageItem));
-      if (original !== study.board) return;
-      let key;
-      if (input.length) {
-        const r = await addInterviewFiles(study, input);
-        positionFlow(r, at);
-        key = "folder:" + r.id;
-      }
-      let x = at.x + (input.length ? 265 : 0);
-      for (const photo of images) {
-        const size = defaultObjectSize("image"),
-          item = addItem(study.board, photo, { ...size, x, y: at.y });
-        key = item.id;
-        x += size.width + 24;
-      }
-      if (key) {
-        study.touch();
-        selectVisible(key);
-      }
+      await files.drop(e, at, where?.kind === "file-folder" ? where.key : undefined);
     } catch (error) {
       message(error.message);
     }
@@ -1408,7 +1195,8 @@ export function createResearchBoard(api) {
     if (wire) {
       const child = entries.get(wire.closest(".flow-edge").dataset.to);
       if (!child || busy() || wire.getAttribute("aria-disabled") === "true") return;
-      disconnect(child.interview, child.node);
+      if (child.kind === "flow-brick") flow.disconnect(child.item);
+      else disconnect(child.interview, child.node);
       select(null);
       viewport.focus({ preventScroll: true });
     } else {
@@ -1445,8 +1233,6 @@ export function createResearchBoard(api) {
     start() {
       started = true;
       sync();
-      openMachineLink();
-      window.addEventListener("hashchange", openMachineLink);
     },
   };
 }

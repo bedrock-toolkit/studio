@@ -10,7 +10,7 @@ from zlib import compress, crc32
 
 from playwright.sync_api import expect, sync_playwright
 
-from board_controls import choose_from_library, method_items, open_item, run_method
+from board_controls import open_saved_interview, choose_from_library, method_items, open_item, run_method
 from inline_controls import place_point, write_inline
 
 
@@ -45,7 +45,7 @@ def authored_objects(page, width):
     board = page.locator("#board-items")
     section = board.locator('[data-kind="section"].board-item')
     sample = board.locator('[data-kind="note"].board-item')
-    folder = board.locator('[data-kind="folder"].board-item').first
+    folder = board.locator('[data-kind="file-folder"].board-item').first
     dialog = page.locator("#dialog")
     tools = page.locator("#board-tools")
     expect(section).to_have_count(1)
@@ -89,7 +89,7 @@ def authored_objects(page, width):
 
 
 def exercise(page, url, width):
-    page.goto(url, wait_until="networkidle")
+    open_saved_interview(page, url)
     expect(page.locator("#app")).to_be_visible()
     assert page.get_by_role("tab").count() == 0
     assert not page.locator("#results").is_visible()

@@ -8,7 +8,7 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from board_controls import add_method, open_item, open_utility, run_item
+from board_controls import open_saved_interview, add_method, open_item, open_utility, run_item
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -183,7 +183,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/studio/vocab/")
                 exercise(page)
                 if width == 390:
-                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
+                    open_saved_interview(page, f"http://127.0.0.1:{server.server_port}/studio/board.html")
                     exercise_board(page)
                 page.close()
             browser.close()

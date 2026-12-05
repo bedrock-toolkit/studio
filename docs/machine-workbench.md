@@ -1,6 +1,8 @@
 # Drop a file into a machine
 
-The [machine workbench](https://bedrock-toolkit.github.io/studio/studio/) asks whether a researcher can tell what will run, what came out, and which files they have chosen to keep. Dropping a file starts one pass through a reusable chain. The file picker on the inlet does the same job with a keyboard or touch screen. Only a deliberate choice of input starts processing.
+> Historical design notes. The [current board](board-files-and-flows.md) replaced both machine interfaces.
+
+The machine workbench asks whether a researcher can tell what will run, what came out, and which files they have chosen to keep. Dropping a file starts one pass through a reusable chain. The file picker on the inlet does the same job with a keyboard or touch screen. Only a deliberate choice of input starts processing.
 
 ## Two machines on one board
 
@@ -20,8 +22,8 @@ The tray survives a page reload in the same browser. Browser storage and device 
 
 ## Checks
 
-The [board handoff test](../tests/studio-board-machines.py) runs the station recording through the first machine in Chromium and drags the emitted WAV directly into the second. It checks the pitch CSV contents, distinct trays, saved positions after reload, and the touch and keyboard alternatives. Archive checks cover restoring the audio samples and the pitch file’s source link. Desktop and 390px reviews used Chromium. First-use comprehension and physical-device behavior remain open questions.
+The [board handoff test](https://github.com/bedrock-toolkit/studio/blob/3f7512e/tests/studio-board-machines.py) runs the station recording through the first machine in Chromium and drags the emitted WAV directly into the second. It checks the pitch CSV contents, distinct trays, saved positions after reload, and the touch and keyboard alternatives. Archive checks cover restoring the audio samples and the pitch file’s source link. Desktop and 390px reviews used Chromium. First-use comprehension and physical-device behavior remain open questions.
 
-The [single-machine browser test](../tests/studio-machines.py) exercises the default page with the bundled 12.588-second fictional station video. It runs the audio and Whisper bricks, checks the WAV duration and the timed WebVTT download, files the transcript, reuses the same machine on a second recording, and sends an unfiled audio result to the pitch brick. It also checks reload, a custom machine, empty and incompatible files, and the 390px file picker. The authored sample captions are separate from the machine’s Whisper output.
+The [single-machine browser test](https://github.com/bedrock-toolkit/studio/blob/3f7512e/tests/studio-machines.py) exercises the default page with the bundled 12.588-second fictional station video. It runs the audio and Whisper bricks, checks the WAV duration and the timed WebVTT download, files the transcript, reuses the same machine on a second recording, and sends an unfiled audio result to the pitch brick. It also checks reload, a custom machine, empty and incompatible files, and the 390px file picker. The authored sample captions are separate from the machine’s Whisper output.
 
 Desktop and phone checks used Chromium. The first screen was also checked for keyboard operation, touch target size, horizontal overflow, and automated accessibility findings. The workflow demonstrates file handling. The synthetic interview cannot establish transcription quality on participant recordings. This iteration has not been tested with researchers or on physical phones.

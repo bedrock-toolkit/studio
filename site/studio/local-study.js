@@ -25,12 +25,13 @@ function mapArtifacts(doc, transform) {
   const board = doc.board && {
     ...doc.board,
     items: doc.board.items.map(item => {
-      if (item.kind !== "machine") return item;
+      if (item.kind === "board-file") return {...item, artifact: transform(item.artifact, "board-files")};
+      if (item.kind !== "machine" && item.kind !== "flow-brick") return item;
       return {
         ...item,
         outputs: item.outputs.map(output => ({
           ...output,
-          artifact: transform(output.artifact, ["board-machine", item.id]),
+          artifact: transform(output.artifact, item.kind === "machine" ? ["board-machine", item.id] : "board-files"),
         })),
       };
     }),
@@ -216,6 +217,8 @@ export async function openLocalStudy(
       await study.restore(saved.doc);
       boardUpgraded =
         !saved.doc.board ||
+        (study.board.openFiles && !saved.doc.board.openFiles) ||
+        saved.doc.board.items.some(item => item.kind === "machine") ||
         (saved.doc.board.pendingSections?.length || 0) !==
           (study.board.pendingSections?.length || 0);
       restored = true;

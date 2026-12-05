@@ -68,7 +68,7 @@ def exercise(page):
         section_button.tap()
     else:
         section_button.click()
-    dialog.get_by_label("Section name").fill("Field visits")
+    dialog.get_by_label("Frame name").fill("Field visits")
     add.press("Enter")
     page.get_by_role("button", name="Open Field visits").press("Enter")
     dialog.locator("summary").press("Enter")
@@ -76,7 +76,7 @@ def exercise(page):
     dialog.get_by_label("Width", exact=True).fill("0")
     save.press("Enter")
     expect(dialog.get_by_role("alert")).to_contain_text("greater than zero")
-    assert dialog.get_by_label("Section name").input_value() == "Field visits"
+    assert dialog.get_by_label("Frame name").input_value() == "Field visits"
     dialog.get_by_label("Width", exact=True).fill("640.5")
     assert all(button.bounding_box()["height"] >= 44 for button in dialog.get_by_role("button").all())
     save.press("Enter")

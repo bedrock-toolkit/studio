@@ -1,4 +1,6 @@
-import { createResearchBoard, seedInterviewBoard } from "./research-board.js";
+import { createResearchBoard } from "./research-board.js";
+import { seedFileBoard } from "./board-native-seed.js";
+import { migrateSingleWorkbench } from "./board-import-workbench.js";
 import { approvedGoal, mountGoalEditor } from "./goal.js";
 import { createSpeakerEditor } from "./speaker-ui.js";
 import {
@@ -8,7 +10,7 @@ import {
 } from "./agent-coding-ui.js";
 import { createCodingEditor } from "./coding-ui.js";
 import { catalog, createStudio, readMethod } from "./engine.js";
-import { loadSample } from "./source.js";
+import { loadSampleRecording } from "./source.js";
 import { createFramePicker } from "./frame-picker.js";
 import { saveFrameSelection } from "./frame-selection.js";
 
@@ -1608,11 +1610,15 @@ boardUI = createResearchBoard({
 study.subscribe(() => boardUI.refresh());
 try {
   const storageStatus = $("board-local-status");
-  await openLocalStudy(study, {
+  const local = await openLocalStudy(study, {
     createInitial: async () => {
       study.title = "Station interview study";
-      study.addInterview({ name: "Station interview", sources: await loadSample(), initial: true });
-      seedInterviewBoard(study);
+      const recording = await loadSampleRecording().catch(() => null);
+      study.addInterview({
+        name: "Station interview", sources: recording ? [recording] : [], starter: false, initial: true,
+      });
+      seedFileBoard(study, recording);
+
     },
     onStatus(message, state) {
       storageStatus.dataset.state = state;
@@ -1621,9 +1627,17 @@ try {
       else storageStatus.removeAttribute("role");
     },
   });
+  let recoveryWarning;
+  if (study.storage?.state !== "error") {
+    try { await migrateSingleWorkbench(study, local.flush); }
+    catch (error) {
+      recoveryWarning = "Your previous files are still stored in this browser. " + (error.message || "Reload to try bringing them onto the board again.");
+    }
+  }
   $("app").hidden = false;
   $("boot").hidden = true;
   boardUI.start();
+  if (recoveryWarning) announce(recoveryWarning);
   const openLinkedPane = () => {
     const name = location.hash.slice(1);
     if (name === "findings") openStudyFindings();

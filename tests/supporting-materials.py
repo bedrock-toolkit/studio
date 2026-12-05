@@ -10,7 +10,7 @@ from shutil import which
 from threading import Thread
 from zipfile import ZIP_STORED, ZipFile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,10 +103,6 @@ def main():
             page.evaluate(read_check())
             page.on("dialog", lambda dialog: dialog.accept())
             panel = page.locator("#study-panel")
-            def open_folder():
-                page.locator('[data-material-drop="folder"]').first.press("Enter")
-                return page.locator(".material-folder")
-
             def open_study():
                 page.locator("#board-file").click()
                 page.get_by_role("button", name="Study details and backups").click()
@@ -114,24 +110,12 @@ def main():
             def close_workspace():
                 page.get_by_role("button", name="Close", exact=True).click()
 
-            folder = open_folder()
             with page.expect_file_chooser() as picker:
-                folder.get_by_role("button", name="Add files", exact=True).press("Enter")
+                page.locator('[data-board-tool="file"]').press("Enter")
             picker.value.set_files(documents)
-            folder.get_by_text("4 files added.", exact=True).wait_for()
-            files = folder.locator('.material-entry[data-source^="file-"]')
-            assert files.count() == 3   # .txt opens as a transcript with its original bytes.
-            assert files.locator("object,embed,iframe,img,video,audio,script").count()==0
-            assert folder.evaluate("(p) => p.scrollWidth <= p.clientWidth + 1")
-            supplied=folder.locator('[data-source="transcript"]')
-            supplied.locator("summary").click()
-            supplied.get_by_role("button", name="Revise transcript", exact=True).click()
-            editor=folder.locator(".folder-transcript-form")
-            editor.get_by_label("Revise transcript",exact=True).fill("Revised: We found the sign.")
-            editor.get_by_role("button",name="Save new version",exact=True).click()
-            folder.get_by_text("New transcript version saved.",exact=True).wait_for()
-            if page.locator("#workspace-dialog").is_visible():
-                close_workspace()
+            files = page.locator('.board-item[data-kind="board-file"]')
+            for item in documents:
+                expect(files.filter(has_text=item["name"])).to_be_attached()
             open_study()
             assert not page.evaluate("window.executedFile === true")
             assert not any("support-file-network-trap" in url for url in seen)
@@ -150,14 +134,17 @@ def main():
             picker.set_input_files(path)
             panel.get_by_text("Study opened.",exact=True).wait_for()
             close_workspace()
-            folder = open_folder()
             for item in documents:
-                folder.get_by_label("More actions for "+item["name"],exact=True).click()
+                files.filter(has_text=item["name"]).locator(".bf-file").press("Enter")
+                preview = page.locator("dialog[open]")
+                assert not preview.locator("object,embed,iframe,script").count()
                 with page.expect_download() as original:
-                    folder.get_by_role("button", name="Download "+item["name"], exact=True).click()
+                    preview.get_by_role("button", name="Download file", exact=True).click()
                 assert original.value.suggested_filename == item["name"]
                 assert Path(original.value.path()).read_bytes() == item["buffer"]
-            close_workspace()
+                page.keyboard.press("Escape")
+            assert not page.evaluate("window.executedFile === true")
+            assert not any("support-file-network-trap" in url for url in seen)
             open_study()
             picker.set_input_files({"name":"legacy.zip","mimeType":"application/zip","buffer":legacy_study()})
             page.get_by_text("Original study", exact=True).first.wait_for()

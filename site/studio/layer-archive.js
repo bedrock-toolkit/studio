@@ -21,7 +21,7 @@ const readme = `# Read this Brickbox study
 
 Open index.jsonld first. It lists each interview, its evidence layers, earlier results and research goal versions. You can read it with an ordinary JSON parser; no network or Brickbox installation is needed.
 
-If the board contains machines, the machines list gives each recipe and its output files. Follow an output’s derivedFrom identifier to see which earlier file it used.
+The board entry lists its folders, loose or filed artifacts, and connected bricks. A file’s parentId names the folder it belongs to. Follow a brick’s inputBrick to its predecessor and an output’s derivedFrom identifier to the evidence it used.
 
 Within an interview, each artifact has a local graphId (source slot or brick), a canonicalId identifying this particular piece of evidence, and a scoped @id. Follow derivedFrom to the input layer in this interview. Earlier runs keep their original identifiers. A revised transcript also has revisionOf. A provenance file contains the original identifiers, method and run details when recorded.
 
@@ -287,8 +287,34 @@ async function machineIndex(item, members) {
   };
 }
 
+async function nativeBoardIndex(items, members) {
+  async function entry(item, name, artifact) {
+    const canonical = identity(artifact);
+    const id = "urn:brickbox:board:" + encodeURIComponent(item.id) + ":" + encodeURIComponent(canonical);
+    const folder = "layers/board/" + await sha256(encode(id)) + "-" + kindOf(artifact);
+    return {
+      "@id":id, "@type":[artifact.type, "prov:Entity"], name, canonicalId: canonical,
+      derivedFrom: refIds(artifact.provenance?.["prov:wasDerivedFrom"]),
+      files: layerFiles(artifact,folder,members),
+    };
+  }
+  const folders = [], artifacts = [], bricks = [];
+  for (const item of items) {
+    if (item.kind === "file-folder") folders.push({id:item.id, name:item.title, parentId:item.parentId});
+    if (item.kind === "board-file") artifacts.push({...await entry(item,item.name,item.artifact), id:item.id, parentId:item.parentId});
+    if (item.kind === "flow-brick") bricks.push({
+      id:item.id, method:item.skillId, inputBrick:item.from, keep:item.keep,
+      artifacts:await Promise.all(item.outputs.map(({name,artifact})=>entry(item,name,artifact))),
+    });
+  }
+  return {folders, artifacts, bricks};
+}
+
 async function makeIndex(doc, members) {
-  const machines = (doc.board?.items || []).filter(item => item.kind === "machine");
+  const items = doc.board?.items || [];
+  const machines = items.filter(item => item.kind === "machine");
+  const board = items.some(item => ["board-file","file-folder","flow-brick"].includes(item.kind))
+    ? await nativeBoardIndex(items,members) : null;
   const goals = [];
   const draft = doc.goal?.draft ?? doc.question ?? "";
   members["goals/draft.txt"] = encode(draft);
@@ -318,6 +344,7 @@ async function makeIndex(doc, members) {
       versions: goals,
     },
     interviews: await Promise.all(doc.interviews.map((item) => interviewIndex(item, members))),
+    ...(board ? { board } : {}),
     ...(machines.length ? { machines: await Promise.all(machines.map(item => machineIndex(item, members))) } : {}),
   };
 }
@@ -338,8 +365,14 @@ function validateIndex(index, members) {
   }
   if (!Array.isArray(index.interviews)) invalid();
   if (index.machines !== undefined && !Array.isArray(index.machines)) invalid();
+  const groups = [...index.interviews, ...(index.machines || [])];
+  if (index.board !== undefined) {
+    if (!Array.isArray(index.board?.folders) || !Array.isArray(index.board.artifacts) ||
+        !Array.isArray(index.board.bricks)) invalid();
+    groups.push(index.board, ...index.board.bricks);
+  }
   const ids = new Set();
-  for (const group of [...index.interviews, ...(index.machines || [])]) {
+  for (const group of groups) {
     if (!Array.isArray(group.artifacts)) invalid();
     for (const a of group.artifacts) {
       if (typeof a["@id"] !== "string" || ids.has(a["@id"]) || !Array.isArray(a.files)) invalid();

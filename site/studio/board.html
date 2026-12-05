@@ -28,7 +28,8 @@
     <link rel="stylesheet" href="./board-menu.css" />
     <link rel="stylesheet" href="./board-flows.css" />
     <link rel="stylesheet" href="./board-materials.css" />
-    <link rel="stylesheet" href="./board-machines.css" />
+    <link rel="stylesheet" href="./board-native-flow.css" />
+    <link rel="stylesheet" href="./board-file-space.css" />
     <link rel="stylesheet" href="./frame-picker.css" />
   </head>
   <body>
@@ -194,9 +195,9 @@
       <div id="app" hidden>
         <div class="board-top">
           <header class="board-file-pill wb-island">
-            <a class="board-brand" href="./" aria-label="Machine workbench" title="Machine workbench"
+            <a class="board-brand" href="../" aria-label="Brickbox home" title="Brickbox home"
               ><svg aria-hidden="true" focusable="false"><use href="#i-mark" /></svg
-              ><span>Machines</span></a
+              ><span>Brickbox</span></a
             >
             <span class="wb-divider" aria-hidden="true"></span>
             <button
@@ -233,11 +234,9 @@
           >
             <svg aria-hidden="true" focusable="false"><use href="#wb-pointer" /></svg>
           </button>
-          <button type="button" class="wb-icon-button" data-board-tool="machine"
-            aria-label="Add a machine" data-tip="Add a machine" aria-haspopup="dialog">
-            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-              <path d="M2 9h8v8H2zM4 9V6h4v3m2 4h4m0-4h8v8h-8zm2 0V6h4v3"/>
-            </svg>
+          <button type="button" class="wb-icon-button" data-board-tool="file"
+            aria-label="Add files" data-tip="Add files">
+            <svg aria-hidden="true" focusable="false"><use href="#i-text"/></svg>
           </button>
           <button
             type="button"
@@ -290,8 +289,8 @@
             type="button"
             class="wb-icon-button"
             data-board-tool="section"
-            aria-label="Add section"
-            data-tip="Add section"
+            aria-label="Draw a frame"
+            data-tip="Draw a frame"
           >
             <svg aria-hidden="true" focusable="false"><use href="#wb-frame" /></svg>
           </button>

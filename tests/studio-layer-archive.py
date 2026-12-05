@@ -87,6 +87,26 @@ CHECK = r"""async () => {
     const legacy={format:1,body:{$attachment:'attachments/1-old.pptx',kind:'blob',mediaType:deck.value.mediaType,size:expected.length}};
     const restored=await open({'study.json':encode(JSON.stringify(legacy)),'attachments/1-old.pptx':expected});
     assert(restored.body.size===expected.length,'Old attachment could not be restored');
+    // A review opened from a board file keeps its source address after a ZIP round trip.
+    const {addItem} = await import('../board-model.js');
+    const {addReviewBrick} = await import('../board-review-intake.js');
+    const reviewStudy = createStudy();
+    addItem(reviewStudy.board, {kind:'board-file', name:'turns.json', artifact:parts}, {x:0, y:0});
+    let reviewRecord, reviewId;
+    addReviewBrick({
+      study:reviewStudy, skillId:'code-passages', input:parts, closeDialog(){},
+      openDialog(){throw Error('Selected board file was not used')},
+      announce(message){throw Error(message)},
+      onAdded(record,id){reviewRecord=record; reviewId=id},
+    });
+    const manual = await reviewRecord.kit.run(reviewId, {annotations:[selection]});
+    const from = reviewRecord.kit.nodes.find(n=>n.id===reviewId).from;
+    const reopened = createStudy();
+    await reopened.load(await reviewStudy.serialize());
+    const restoredKit = reopened.interviews.find(record=>record.id===reviewRecord.id).kit;
+    assert(restoredKit.artifact(from).provenance['@id']===parts.id &&
+      restoredKit.artifact(reviewId).id===manual.id, 'Lost the link between a board file and its coding');
+    reviewStudy.dispose(); reopened.dispose();
     study.dispose(); saved.dispose();
     return {artifacts:one.length+two.length,files:Object.keys(files).length};
 }"""

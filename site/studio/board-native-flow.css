@@ -1,0 +1,113 @@
+.board-item[data-kind="flow-brick"] {
+  --nf-face: #dbe9a8;
+  --nf-shadow: #b6c886;
+  --nf-line: #49563a;
+}
+.board-item:has(.nf-face:is([data-skill="turns"],[data-skill="transcribe"],[data-skill="questions"])) {
+  --nf-face: #ffc1af;
+  --nf-shadow: #df9b85;
+  --nf-line: #775044;
+}
+.board-item:has(.nf-face:is([data-skill="frames"],[data-skill="movement"])) {
+  --nf-face: #c5e0ee;
+  --nf-shadow: #9ab9cb;
+  --nf-line: #435b69;
+}
+.nf-face, .nf-inlet, .nf-tray, .nf-keep, .nf-port { box-sizing: border-box; }
+.nf-face {
+  position:relative;
+  display:grid; grid-template-columns:26px minmax(0,1fr); align-content:center;
+  gap:4px 8px; width:100%; height:100%; padding:10px 24px;
+  color:#262c23; background:var(--nf-face); border:1.5px solid var(--nf-line);
+  border-radius:5px; box-shadow:inset 0 -5px var(--nf-shadow); cursor:grab;
+}
+.nf-face:active { cursor:grabbing; }
+.nf-face::before,.nf-face::after {
+  content:""; position:absolute; width:21px; height:7px; bottom:100%; left:18px;
+  border:1.5px solid var(--nf-line); border-bottom:0; border-radius:3px 3px 0 0;
+  background:var(--nf-face);
+}
+.nf-face::after { left:46px; }
+.nf-face > svg,.nf-inlet svg,.nf-file svg {
+  grid-column:1; display:block; width:23px;height:23px; fill:none;stroke:currentColor;
+  stroke-width:1.65; stroke-linecap:round;stroke-linejoin:round;
+}
+.nf-title { grid-column:2; font:750 19px/1.1 var(--display,sans-serif); letter-spacing:-.03em; overflow-wrap:anywhere; }
+.nf-tool,.nf-status { grid-column:2; font:500 13px/1.23 var(--body,sans-serif); color:#384134; }
+.nf-status { font-weight:680; }
+.nf-status:empty { display:none; }
+.nf-face[data-state="working"] { background:linear-gradient(90deg,var(--nf-shadow) var(--progress,0%),var(--nf-face) var(--progress,0%)); }
+.nf-face[data-state="error"] { outline:2px solid #92362b; }
+.nf-inlet {
+  position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  right:calc(100% + 24px); top:50%; transform:translateY(-50%); min-height:80px; width:160px;
+  border:1.5px dashed #626faa; border-radius:6px; background:#edf0ff; color:#273b88;
+  font:650 15px/1.25 var(--body,sans-serif); cursor:pointer;
+}
+.nf-inlet::after, .nf-tray[data-terminal="true"]::before {
+  content:""; position:absolute; top:50%; width:24px; height:10px; background:#53614b;
+  transform:translateY(-50%); pointer-events:none;
+  clip-path:polygon(0 41%,73% 41%,73% 8%,100% 50%,73% 92%,73% 59%,0 59%);
+}
+.nf-inlet::after { left:100%; }
+.nf-over,.nf-inlet:hover { outline:2px solid #4054be; outline-offset:1px; }
+.nf-port {
+  position:absolute; top:50%; width:44px; height:44px; border:0; background:transparent;
+  transform:translateY(-50%); display:grid; place-items:center; padding:0; cursor:pointer;
+}
+.nf-input-port { left:-22px; }
+.nf-output-port { right:-22px; cursor:grab; }
+.nf-port::before {
+  content:""; width:14px; height:14px; background:#fffef9; border:2px solid var(--nf-line);
+  border-radius:50%;
+}
+.nf-output-port::after { content:""; position:absolute; width:6px; height:6px; border-radius:50%; background:var(--nf-line); }
+.nf-port:hover::before, .nf-port:focus-visible::before { border-color:#384ac8; background:#dce1ff; }
+.nf-keep {
+  position:absolute; top:100%; left:0; display:flex; gap:7px; align-items:center;
+  min-height:44px; padding:0 6px; cursor:pointer; font:550 13px/1.2 var(--body,sans-serif);
+}
+.nf-keep input { width:16px; height:16px; accent-color:#3749b7; margin:0; }
+.nf-stop { position:absolute; right:5px; bottom:0; min-height:44px; padding:5px; border:0; background:var(--nf-face); cursor:pointer; text-decoration:underline; font-weight:650; }
+.nf-tray {
+  position:absolute; width:100%; padding:9px 10px 11px; background:#f4f5ea;
+  border:1px solid #818b75; border-radius:4px 4px 9px 9px; box-shadow:inset 0 -3px #dce0cf;
+  color:#31392d;
+}
+.nf-tray[data-terminal="true"] {
+  left:calc(100% + 24px); top:50%; transform:translateY(-50%); width:208px; min-height:80px;
+}
+.nf-tray[data-terminal="true"]::before { right:100%; }
+.nf-tray-heading { display:block; font:700 15px/1.3 var(--display,sans-serif); }
+.nf-empty { margin:2px 0 4px; font-size:13px; }
+.nf-files { display:grid; gap:4px; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; max-height:140px; }
+.nf-files:not(:empty) { margin-top:5px; }
+.nf-file-row { display:flex; align-items:stretch; border:1px solid #abb39b; border-radius:4px; background:#fffef9; }
+.nf-file,.nf-send-folder {
+  min-height:44px; border:0; background:transparent; color:#30372c;
+  cursor:pointer; font:600 13px/1.25 var(--body,sans-serif);
+}
+.nf-file { display:flex; align-items:center; gap:5px; padding:5px; flex:1; min-width:0; overflow-wrap:anywhere; text-align:left; cursor:grab; }
+.nf-file:active { cursor:grabbing; }
+.nf-file svg { flex:none; width:17px;height:19px;color:#3e5187; }
+.nf-send-folder { flex:0 0 55px; border-left:1px solid #dde0d4; color:#2f418c; font-size:12px; }
+.nf-file:hover,.nf-send-folder:hover { background:#f0f3ff; }
+.board-item[data-kind="flow-brick"] [hidden] { display:none !important; }
+.board-item[data-kind="flow-brick"]:is(:focus-visible,[data-selected="true"]) .nf-face { outline:2px solid #4756ac; outline-offset:2px; }
+.nf-choices,.nf-preview { display:grid; gap:9px; }
+.nf-preview p { margin:0; }
+.nf-preview summary { display:list-item; min-height:44px; align-content:center; cursor:pointer; }
+.nf-preview-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.nf-error { color:#833221; }
+@media(prefers-reduced-motion:no-preference) {
+  .nf-files > :first-child { animation:nf-arrive .18s ease-out; }
+  @keyframes nf-arrive { from { opacity:.4; transform:translateY(-3px); } to { opacity:1; transform:none; } }
+}
+/* Keep small controls usable when the board fits a complete frame to the screen. */
+.nf-file,.nf-keep,.nf-send-folder,.nf-stop { min-height: max(44px, min(52px, calc(44px / var(--board-zoom, 1)))); }
+.nf-port {
+  --nf-hit: max(44px, min(52px, calc(44px / var(--board-zoom, 1))));
+  width: var(--nf-hit); height: var(--nf-hit);
+}
+.nf-input-port { left:calc(-.5 * var(--nf-hit)); }
+.nf-output-port { right:calc(-.5 * var(--nf-hit)); }
