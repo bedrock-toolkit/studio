@@ -14,9 +14,13 @@ const meanings = {
   PitchTrack: "Pitch track",
   VideoFrames: "Still frames",
   PoseTrack: "Body landmarks",
+  InterviewReview: "Interview review",
+  CodedPassages: "Coded passages",
+  CsvFile: "CSV file",
+  JsonLdFile: "JSON-LD file",
 };
 export function typeLabel(iri) {
-  return iri?.startsWith(namespace)
+  return typeof iri === "string" && iri.startsWith(namespace)
     ? meanings[iri.slice(namespace.length)] || iri
     : String(iri || "");
 }
@@ -52,10 +56,52 @@ const validTimes = (t) =>
   (t.start == null || time(t.start)) &&
   (t.end == null || (time(t.start) && time(t.end) && t.end >= t.start));
 const part = (t) =>
-  t && typeof t.text === "string" &&
-  (t.speaker == null || typeof t.speaker === "string") && validTimes(t);
+  t &&
+  typeof t.text === "string" &&
+  (t.speaker == null || typeof t.speaker === "string") &&
+  validTimes(t);
 const media = (v) => typeof v.url === "string" && v.blob instanceof Blob;
+const named = (v) => typeof v === "string" && v.trim().length > 0;
+const file = (v, type) => named(v.filename) && v.mediaType === type && typeof v.text === "string";
+function annotation(item) {
+  const { source, selector } = item?.target || {};
+  if (
+    item?.type !== "Annotation" ||
+    item.target?.type !== "SpecificResource" ||
+    !named(source?.id) ||
+    !named(source.belongsTo) ||
+    !Number.isInteger(source.turnIndex) ||
+    source.turnIndex < 0 ||
+    !arrayOf(selector, (s) => s && typeof s.type === "string") ||
+    !arrayOf(item.body, (b) => b && b.type === "TextualBody" && typeof b.value === "string")
+  )
+    return false;
+  const position = selector.find((s) => s.type === "TextPositionSelector");
+  const quote = selector.find((s) => s.type === "TextQuoteSelector");
+  return (
+    Number.isInteger(position?.start) &&
+    position.start >= 0 &&
+    Number.isInteger(position.end) &&
+    position.end > position.start &&
+    named(quote?.exact) &&
+    item.body.some((b) => b.purpose === "tagging" && named(b.value))
+  );
+}
 const formats = {
+  InterviewReview: (v) =>
+    named(v.sourceId) &&
+    (v.title == null || typeof v.title === "string") &&
+    arrayOf(
+      v.layers,
+      (layer) => layer && named(layer.id) && named(layer.type) && named(layer.label),
+    ),
+  CodedPassages: (v) =>
+    Array.isArray(v.items) &&
+    (v.items.length
+      ? v.type === "AnnotationPage" && v.items.every(annotation)
+      : v.type === "AnnotationCollection" && v.total === 0),
+  CsvFile: (v) => file(v, "text/csv;charset=utf-8"),
+  JsonLdFile: (v) => file(v, "application/ld+json"),
   InterviewVideo: media,
   AudioRecording: media,
   AudioSamples: (v) =>
@@ -69,16 +115,35 @@ const formats = {
   QuestionNotes: (v) => arrayOf(v.questions, (t) => part(t) && typeof t.note === "string"),
   QuoteCollection: (v) => arrayOf(v.quotes, part),
   PitchTrack: (v) =>
-    arrayOf(v.points, (p) => p && time(p.time) && (p.hz === null || (Number.isFinite(p.hz) && p.hz > 0))),
+    arrayOf(
+      v.points,
+      (p) => p && time(p.time) && (p.hz === null || (Number.isFinite(p.hz) && p.hz > 0)),
+    ),
   VideoFrames: (v) => arrayOf(v.frames, (f) => f && time(f.time) && typeof f.url === "string"),
   PoseTrack: (v) => arrayOf(v.frames, (f) => f && time(f.time) && Array.isArray(f.landmarks)),
 };
-function checkArtifact(artifact) {
-  const key = artifact?.type?.startsWith(namespace) && artifact.type.slice(namespace.length);
-  if (!key || !Object.hasOwn(formats, key) || !artifact.value || !formats[key](artifact.value)) {
-    if (key === "InterviewTranscript" && Array.isArray(artifact.value?.segments) &&
-        artifact.value.segments.some(segment => segment && !validTimes(segment))) {
-      throw new Error("Check the segment times. Each end needs a start and must come at or after it.");
+export function checkArtifact(artifact) {
+  const key =
+    typeof artifact?.type === "string" &&
+    artifact.type.startsWith(namespace) &&
+    artifact.type.slice(namespace.length);
+  if (
+    !key ||
+    !Object.hasOwn(formats, key) ||
+    typeof artifact.value !== "object" ||
+    !artifact.value ||
+    (artifact.id != null && !named(artifact.id)) ||
+    (artifact.value.sourceId != null && !named(artifact.value.sourceId)) ||
+    !formats[key](artifact.value)
+  ) {
+    if (
+      key === "InterviewTranscript" &&
+      Array.isArray(artifact.value?.segments) &&
+      artifact.value.segments.some((segment) => segment && !validTimes(segment))
+    ) {
+      throw new Error(
+        "Check the segment times. Each end needs a start and must come at or after it.",
+      );
     }
     throw new Error(
       `The data does not fit the format for ${typeLabel(artifact?.type) || "this brick"}.`,
@@ -109,7 +174,10 @@ export async function runSkill(
     label: typeLabel(skill.output),
     value,
     provenance: {
-      "@context": { prov: "http://www.w3.org/ns/prov#", schema: "https://schema.org/" },
+      "@context": {
+        prov: "http://www.w3.org/ns/prov#",
+        schema: "https://schema.org/",
+      },
       "@id": id,
       "@type": [skill.output, "prov:Entity"],
       "prov:wasDerivedFrom": { "@id": input.provenance?.["@id"] || input.id },
@@ -129,6 +197,13 @@ export async function runSkill(
     },
   };
   checkArtifact(result);
+  if (adapter.referencedInputs) {
+    const used = result.provenance["prov:wasGeneratedBy"]["prov:used"];
+    const known = new Set(used.map(ref => ref["@id"]));
+    for (const id of adapter.referencedInputs(result.value)) {
+      if (!known.has(id)) { used.push({ "@id": id }); known.add(id); }
+    }
+  }
   return result;
 }
 
@@ -161,47 +236,114 @@ export function createStudio() {
   const outputType = (id) => sources.get(id)?.type || (node(id) && method(node(id).skillId).output);
   const compatible = (skillId, fromId) => accepts(method(skillId).inputs, outputType(fromId));
   function descendants(root) {
-    // Append-only connections always point to earlier nodes.
-    const ids = new Set([root]);
-    for (const item of nodes) if (ids.has(item.from)) ids.add(item.id);
+    const pending = [root];
+    const ids = new Set(pending);
+    for (const id of pending) {
+      for (const item of nodes) {
+        if (item.from !== id || ids.has(item.id)) continue;
+        ids.add(item.id);
+        pending.push(item.id);
+      }
+    }
     return ids;
   }
-  function clear(item) {
-    Object.assign(item, { status: "ready", fraction: null, message: "", output: null });
+  function isAttached(id) {
+    let parent = id;
+    while (parent && !sources.has(parent)) parent = node(parent)?.from;
+    return sources.has(parent);
   }
-  function cancel() {
+  function canConnect(id, from) {
+    const item = node(id);
+    return !!item && compatible(item.skillId, from) && !descendants(id).has(from);
+  }
+  function ordered(ids = nodes.map((item) => item.id)) {
+    const orderedNodes = [];
+    const visited = new Set();
+    function visit(id) {
+      if (visited.has(id) || sources.has(id)) return;
+      const item = node(id);
+      if (!item) throw new Error("Choose a brick on the workbench.");
+      if (!item.from)
+        throw new Error("Connect an input to " + method(item.skillId).label + " first.");
+      visit(item.from);
+      visited.add(id);
+      orderedNodes.push(item);
+    }
+    for (const id of ids) visit(typeof id === "string" ? id : id.id);
+    return orderedNodes;
+  }
+  function connect(id, from) {
+    const item = node(id);
+    if (!item) throw new Error("Choose a brick on the workbench.");
+    if (from != null && !canConnect(id, from))
+      throw new Error(
+        descendants(id).has(from)
+          ? "That connection would make a loop."
+          : method(item.skillId).label + " cannot use this kind of material.",
+      );
+    const next = from ?? null;
+    if (item.from === next) return new Set();
+    item.from = next;
+    return invalidate(id);
+  }
+  function invalidate(id) {
+    const changed = descendants(id);
+    if (active && changed.has(active.item.id)) cancel(false);
+    for (const child of nodes) if (changed.has(child.id)) clear(child);
+    emit();
+    return changed;
+  }
+  function clear(item) {
+    Object.assign(item, {
+      status: "ready",
+      fraction: null,
+      message: "",
+      output: null,
+    });
+  }
+  function cancel(notify = true) {
     if (!active) return;
     active.controller.abort();
     clear(active.item);
     active = undefined;
-    emit();
+    if (notify) emit();
   }
   function reset() {
-    cancel();
+    cancel(false);
     nodes.length = 0;
+    emit();
+  }
+  function insertSource(map, item) {
+    checkArtifact(item);
+    if (!named(item.id) || map.has(item.id)) throw new Error("Each source needs its own name.");
+    map.set(item.id, {
+      ...item,
+      provenance: item.provenance || {
+        "@id": "urn:uuid:" + crypto.randomUUID(),
+        "@type": item.type,
+      },
+    });
+  }
+  function addSource(item) {
+    if (node(item?.id)) throw new Error("This ID already belongs to a brick.");
+    insertSource(sources, item);
     emit();
   }
   function setSources(items) {
     const next = new Map();
-    for (const item of items) {
-      checkArtifact(item);
-      if (!item.id || next.has(item.id)) throw new Error("Each source needs its own name.");
-      const iri = "urn:uuid:" + crypto.randomUUID();
-      next.set(item.id, {
-        ...item,
-        provenance: item.provenance || { "@id": iri, "@type": item.type },
-      });
-    }
-    cancel();
+    for (const item of items) insertSource(next, item);
+    cancel(false);
     nodes.length = 0;
     sources.clear();
     next.forEach((v, k) => sources.set(k, v));
     emit();
   }
-  function add(skillId, fromId) {
-    if (!compatible(skillId, fromId))
+  function add(skillId, fromId = null, id = crypto.randomUUID()) {
+    method(skillId);
+    if (fromId !== null && !compatible(skillId, fromId))
       throw new Error(`${method(skillId).label} cannot use this kind of material.`);
-    const item = { id: crypto.randomUUID(), skillId, from: fromId };
+    if (!named(id) || sources.has(id) || node(id)) throw new Error("Each brick needs its own ID.");
+    const item = { id, skillId, from: fromId };
     clear(item);
     nodes.push(item);
     emit();
@@ -209,7 +351,7 @@ export function createStudio() {
   }
   function remove(id) {
     const ids = descendants(id);
-    if (active && ids.has(active.item.id)) cancel();
+    if (active && ids.has(active.item.id)) cancel(false);
     for (let i = nodes.length - 1; i >= 0; i--) if (ids.has(nodes[i].id)) nodes.splice(i, 1);
     emit();
   }
@@ -217,6 +359,7 @@ export function createStudio() {
     const item = node(id);
     if (!item) throw new Error("Choose a brick on the board.");
     if (active) throw new Error("Let the running brick finish, or stop it first.");
+    if (!isAttached(id)) throw new Error("Connect this branch to starting material first.");
     const input = artifact(item.from);
     if (!input) throw new Error("Run the brick before this one first.");
     const ids = descendants(id);
@@ -261,12 +404,19 @@ export function createStudio() {
     nodes,
     artifact,
     compatible,
+    canConnect,
+    invalidate,
+    connect,
+    descendants,
+    isAttached,
+    ordered,
     add,
     remove,
     run,
     cancel,
     reset,
     setSources,
+    addSource,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

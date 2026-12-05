@@ -1,0 +1,72 @@
+.shelf-row[draggable="true"] {
+  cursor: grab;
+}
+.shelf-row[draggable="true"]:active {
+  cursor: grabbing;
+}
+.input-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.8rem;
+  margin: 0.7rem 0;
+}
+.input-controls .muted {
+  margin: 0;
+}
+.loose-drop {
+  position: relative;
+  z-index: 1;
+  margin: 1rem 0 0;
+  border: 2px dashed #596349;
+  border-radius: 0.4rem;
+  background: #f9faef;
+  padding: 0.8rem;
+  color: #333d2b;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.loose-drop[hidden],
+.drop-chip {
+  display: none;
+}
+.dragging-brick [data-drop-choice="fits"] {
+  outline: 2px dashed #214f87;
+  outline-offset: 3px;
+}
+.dragging-brick [data-drop-choice="blocked"] {
+  filter: grayscale(1);
+}
+.grid-paper .drop-over[data-drop-choice="fits"],
+.grid-paper .drop-over[data-drop-choice="loose"] {
+  outline: 3px solid #214f87;
+  outline-offset: 3px;
+}
+.dragging-brick .block .inspect {
+  visibility: hidden;
+}
+.dragging-brick .drop-chip,
+.dragging-brick .source-row::after {
+  position: absolute;
+  right: 0.3rem;
+  top: -0.65rem;
+  display: block;
+  background: #f9faef;
+  border: 1px solid currentColor;
+  border-radius: 0.2rem;
+  padding: 0.1rem 0.35rem;
+  color: #363c32;
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.1;
+  font-weight: 650;
+}
+[data-drop-choice="fits"] .drop-chip::after,
+.dragging-brick .source-row[data-drop-choice="fits"]::after {
+  content: "✓ Fits";
+}
+[data-drop-choice="blocked"] .drop-chip::after,
+.dragging-brick .source-row[data-drop-choice="blocked"]::after {
+  content: "× No fit";
+}

@@ -22,11 +22,20 @@
     <div id="PitchTrack" about="studio:PitchTrack" typeof="rdfs:Class"><dt property="rdfs:label">Pitch track</dt><dd property="rdfs:comment">Time points in seconds and estimated pitch in hertz. A missing value means no estimate at that point.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
     <div id="VideoFrames" about="studio:VideoFrames" typeof="rdfs:Class"><dt property="rdfs:label">Still frames</dt><dd property="rdfs:comment">Sampled pictures linked to requested playback times.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
     <div id="PoseTrack" about="studio:PoseTrack" typeof="rdfs:Class"><dt property="rdfs:label">Body landmarks</dt><dd property="rdfs:comment">Body-point estimates from sampled video frames. Frames can contain no detection.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="InterviewReview" about="studio:InterviewReview" typeof="rdfs:Class"><dt property="rdfs:label">Interview review</dt><dd property="rdfs:comment">Interview material collected for a researcher to review with its source.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="CodedPassages" about="studio:CodedPassages" typeof="rdfs:Class"><dt property="rdfs:label">Coded passages</dt><dd property="rdfs:comment">Researcher-selected words, code labels and optional memos encoded as W3C Web Annotations. Exact selections refer to turns from a particular transcript.</dd><link property="rdfs:subClassOf" resource="prov:Collection"></div>
+    <div id="CsvFile" about="studio:CsvFile" typeof="rdfs:Class"><dt property="rdfs:label">CSV table</dt><dd property="rdfs:comment">A UTF-8 table of coded passages, ready to download.</dd><link property="rdfs:subClassOf" resource="prov:Entity"></div>
+    <div id="JsonLdFile" about="studio:JsonLdFile" typeof="rdfs:Class"><dt property="rdfs:label">JSON-LD file</dt><dd property="rdfs:comment">A downloadable W3C Web Annotation page in JSON-LD.</dd><link property="rdfs:subClassOf" resource="prov:Entity"></div>
+    <div id="turnIndex" about="studio:turnIndex" typeof="rdf:Property"><dt property="rdfs:label">Zero-based position of a turn in its source</dt></div>
+    <div id="turnStart" about="studio:turnStart" typeof="rdf:Property"><dt property="rdfs:label">Source turn start in seconds</dt></div>
+    <div id="turnEnd" about="studio:turnEnd" typeof="rdf:Property"><dt property="rdfs:label">Source turn end in seconds</dt></div>
+    <div id="speaker" about="studio:speaker" typeof="rdf:Property"><dt property="rdfs:label">Speaker label supplied by the transcript</dt></div>
     <div id="ResearchBrick" about="studio:ResearchBrick" typeof="rdfs:Class"><dt property="rdfs:label">Research brick</dt><dd property="rdfs:comment">A versioned skill with a callable adapter and a method card.</dd><link property="rdfs:subClassOf" resource="schema:SoftwareApplication"></div>
     <div id="accepts" about="studio:accepts" typeof="rdf:Property"><dt property="rdfs:label">Material a brick accepts</dt></div>
     <div id="produces" about="studio:produces" typeof="rdf:Property"><dt property="rdfs:label">Material a brick returns</dt></div>
     <div id="evidence" about="studio:evidence" typeof="rdf:Property"><dt property="rdfs:label">Evidence for a method claim</dt></div>
     <div id="limitation" about="studio:limitation" typeof="rdf:Property"><dt property="rdfs:label">Where a method falls short</dt></div>
+    <div id="family" about="studio:family" typeof="rdf:Property"><dt property="rdfs:label">Method family shown on the shelf</dt></div>
     <div id="color" about="studio:color" typeof="rdf:Property"><dt property="rdfs:label">Brick colour in this experiment</dt></div>
     <div id="downloadMB" about="studio:downloadMB" typeof="rdf:Property"><dt property="rdfs:label">Approximate first-use download in megabytes</dt></div>
   </dl>

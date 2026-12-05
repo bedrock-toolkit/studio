@@ -17,7 +17,8 @@
     "output": {
       "@id": "studio:produces",
       "@type": "@id"
-    }
+    },
+    "family": "studio:family"
   },
   "@graph": [
     {
@@ -31,7 +32,8 @@
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript"
       ],
-      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns",
+      "family": "transcript"
     },
     {
       "@id": "skills/questions/SKILL.md",
@@ -44,7 +46,8 @@
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
-      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuestionNotes"
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuestionNotes",
+      "family": "review"
     },
     {
       "@id": "skills/quotes/SKILL.md",
@@ -52,12 +55,13 @@
       "id": "quotes",
       "label": "Keep a quote",
       "description": "Keep someone’s words with their place in the interview.",
-      "color": "butter",
+      "color": "pink",
       "version": "0.1.0",
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
-      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuoteCollection"
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuoteCollection",
+      "family": "review"
     },
     {
       "@id": "skills/audio/SKILL.md",
@@ -65,12 +69,13 @@
       "id": "audio",
       "label": "Take out the sound",
       "description": "Get one sound track from an audio or video file.",
-      "color": "lavender",
+      "color": "butter",
       "version": "0.1.0",
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewRecording"
       ],
-      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples",
+      "family": "sound"
     },
     {
       "@id": "skills/transcribe/SKILL.md",
@@ -78,13 +83,14 @@
       "id": "transcribe",
       "label": "Transcribe speech",
       "description": "Use Whisper to write down English speech.",
-      "color": "apricot",
+      "color": "mint",
       "version": "1.0.0",
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
-      "downloadMB": 37.2
+      "downloadMB": 37.2,
+      "family": "transcript"
     },
     {
       "@id": "skills/pitch/SKILL.md",
@@ -98,7 +104,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack",
-      "downloadMB": 5.7
+      "downloadMB": 5.7,
+      "family": "sound"
     },
     {
       "@id": "skills/yin/SKILL.md",
@@ -111,7 +118,8 @@
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
       ],
-      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack"
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack",
+      "family": "sound"
     },
     {
       "@id": "skills/frames/SKILL.md",
@@ -119,13 +127,14 @@
       "id": "frames",
       "label": "Take still frames",
       "description": "Use FFmpeg to pull pictures from the video.",
-      "color": "mint",
+      "color": "lavender",
       "version": "0.1.0",
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewVideo"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#VideoFrames",
-      "downloadMB": 10.4
+      "downloadMB": 10.4,
+      "family": "video"
     },
     {
       "@id": "skills/movement/SKILL.md",
@@ -139,7 +148,66 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewVideo"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PoseTrack",
-      "downloadMB": 15.6
+      "downloadMB": 15.6,
+      "family": "video"
+    },
+    {
+      "@id": "skills/review/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "review",
+      "label": "Review interview",
+      "description": "Bring the recording and written turns together for review.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewRecording",
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewReview",
+      "family": "review"
+    },
+    {
+      "@id": "skills/code-passages/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "code-passages",
+      "label": "Code passages",
+      "description": "Choose exact words and give them a label.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages",
+      "family": "review"
+    },
+    {
+      "@id": "skills/export-csv/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "export-csv",
+      "label": "Export a table",
+      "description": "Take your passages, labels and notes into a spreadsheet.",
+      "color": "sky",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CsvFile",
+      "family": "export"
+    },
+    {
+      "@id": "skills/export-jsonld/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "export-jsonld",
+      "label": "Export annotations",
+      "description": "Keep your labels with their source links and text positions.",
+      "color": "sky",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#JsonLdFile",
+      "family": "export"
     }
   ]
 }

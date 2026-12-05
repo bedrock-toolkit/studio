@@ -16,6 +16,11 @@
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./connections.css" />
+    <link rel="stylesheet" href="./study.css" />
+    <link rel="stylesheet" href="./views.css" />
+    <link rel="stylesheet" href="./findings.css" />
+    <link rel="stylesheet" href="./coding-ui.css" />
   </head>
   <body>
     <a class="skip" href="#workbench">Skip to workbench</a>
@@ -79,6 +84,25 @@
         <symbol id="i-book" viewBox="0 0 24 24">
           <path d="M2 5c4-1 7-1 10 1 3-2 6-2 10-1v14c-4-1-7-1-10 1-3-2-6-2-10-1zm10 1v14" />
         </symbol>
+        <symbol id="i-build" viewBox="0 0 24 24">
+          <path d="M3 9h18v11H3zM6 9V5h4v4m4 0V5h4v4" />
+        </symbol>
+        <symbol id="i-findings" viewBox="0 0 24 24">
+          <path d="M3 3v18h18M7 16v-4m5 4V8m5 8V5" />
+        </symbol>
+        <symbol id="i-review" viewBox="0 0 24 24">
+          <path d="M3 3h16v13H9l-5 4v-4H3zM7 8h7m-7 4h3m8 7 3 3" />
+        </symbol>
+        <symbol id="i-export" viewBox="0 0 24 24">
+          <path d="M4 13v7h16v-7m-8 2V3m-4 4 4-4 4 4" />
+        </symbol>
+        <symbol id="i-code" viewBox="0 0 24 24">
+          <path d="m3 12 9-9h8v8l-9 10z" />
+          <circle cx="16" cy="7" r="1" />
+        </symbol>
+        <symbol id="i-code-passages" viewBox="0 0 24 24"><use href="#i-code" /></symbol>
+        <symbol id="i-export-csv" viewBox="0 0 24 24"><use href="#i-export" /></symbol>
+        <symbol id="i-export-jsonld" viewBox="0 0 24 24"><use href="#i-export" /></symbol>
         <symbol id="i-grid" viewBox="0 0 24 24">
           <path d="M4 3v18m6-18v18m6-18v18m5-16H2m19 6H2m19 6H2" />
         </symbol>
@@ -89,71 +113,110 @@
         <a class="brand" href="../" aria-label="Brickbox home">
           <svg aria-hidden="true"><use href="#i-mark" /></svg>Brickbox
         </a>
-        <span class="division">Studio</span>
+        <h1 class="division">Studio</h1>
         <a class="guide-link" href="../field-guide/"
           ><svg aria-hidden="true"><use href="#i-book" /></svg>Field guide</a
         >
       </header>
       <main id="workbench" tabindex="-1">
-        <div class="intro">
-          <div>
-            <h1>Research studio<span>.</span></h1>
-            <p>Pick your material, connect a few bricks and see what they find.</p>
-          </div>
-          <button type="button" class="button primary run" id="run" disabled>
-            <svg aria-hidden="true"><use href="#i-play" /></svg>Run kit
-          </button>
-        </div>
         <p id="boot">Opening the workbench… If it stays here, reload the page to try again.</p>
         <noscript
           ><p class="notice">Turn on JavaScript to run the bricks in your browser.</p></noscript
         >
         <div id="app" hidden>
-          <div class="studio-layout">
-            <section class="canvas" aria-labelledby="canvas-title">
-              <header class="panel-head">
-                <h2 id="canvas-title">Workbench</h2>
-                <span class="count" id="brick-count"></span
-                ><a class="mobile-shelf" href="#shelf">Add a brick</a>
-              </header>
-              <div class="grid-paper">
-                <div class="source-row">
-                  <div class="source-icon" id="source-icon"></div>
-                  <div class="source-copy">
-                    <small>Starting material</small><strong id="source-name"></strong
-                    ><small id="source-types"></small>
-                  </div>
-                  <button
-                    type="button"
-                    id="change-source"
-                    class="plain change"
-                    aria-label="Change starting material"
+          <section id="study-panel" aria-label="Study"></section>
+          <nav class="workspace-nav" aria-label="Workspace">
+            <div class="workspace-tabs" role="tablist" aria-label="Study views">
+              <button
+                id="tab-build"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="build-pane"
+              >
+                <svg aria-hidden="true"><use href="#i-build" /></svg>Build kit
+              </button>
+              <button
+                id="tab-review"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="review-pane"
+                tabindex="-1"
+              >
+                <svg aria-hidden="true"><use href="#i-review" /></svg>Review interview
+              </button>
+              <button
+                id="tab-findings"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="findings-pane"
+                tabindex="-1"
+              >
+                <svg aria-hidden="true"><use href="#i-findings" /></svg>Study findings
+              </button>
+            </div>
+          </nav>
+          <div id="build-pane" role="tabpanel" aria-labelledby="tab-build">
+            <div class="studio-layout">
+              <section class="canvas" aria-labelledby="canvas-title">
+                <header class="panel-head">
+                  <h2 id="canvas-title">Workbench</h2>
+                  <span class="count" id="brick-count"></span>
+                  <a class="mobile-shelf" href="#shelf" aria-label="Add a brick"
+                    ><svg aria-hidden="true"><use href="#i-plus" /></svg><span>Add</span></a
                   >
-                    <svg aria-hidden="true"><use href="#i-change" /></svg><span>Change</span>
+                  <button type="button" class="button primary run" id="run" disabled>
+                    <svg aria-hidden="true"><use href="#i-play" /></svg>Run kit
                   </button>
+                </header>
+                <div class="grid-paper">
+                  <div class="source-row">
+                    <div class="source-icon" id="source-icon"></div>
+                    <div class="source-copy">
+                      <small>Starting material</small><strong id="source-name"></strong
+                      ><small id="source-types"></small>
+                    </div>
+                    <button
+                      type="button"
+                      id="change-source"
+                      class="plain change"
+                      aria-label="Change starting material"
+                    >
+                      <svg aria-hidden="true"><use href="#i-change" /></svg><span>Change</span>
+                    </button>
+                  </div>
+                  <div id="flow" class="flow" role="list" aria-label="Connected bricks"></div>
                 </div>
-                <div id="flow" class="flow" role="list" aria-label="Connected bricks"></div>
-              </div>
-              <div class="canvas-foot">
-                <span class="status-light" aria-hidden="true"></span
-                ><span id="status" role="status">Ready to run.</span>
-              </div>
-            </section>
-            <section class="results" id="results" aria-labelledby="results-title" tabindex="-1">
-              <header>
-                <h2 id="results-title">Results</h2>
-                <span id="result-count"></span>
-              </header>
-              <div id="output"></div>
-            </section>
-            <section id="shelf" class="shelf" aria-labelledby="shelf-title" tabindex="-1">
-              <header class="panel-head">
-                <h2 id="shelf-title">Brick shelf</h2>
-                <span class="count" id="shelf-count"></span>
-              </header>
-              <div id="bricks" class="shelf-list"></div>
-            </section>
+                <div class="canvas-foot">
+                  <span class="status-light" aria-hidden="true"></span
+                  ><span id="status" role="status">Ready to run.</span>
+                </div>
+              </section>
+              <section class="results" id="results" aria-labelledby="results-title" tabindex="-1">
+                <header>
+                  <h2 id="results-title">Brick results</h2>
+                  <span id="result-count"></span>
+                </header>
+                <div id="output"></div>
+              </section>
+              <section id="shelf" class="shelf" aria-labelledby="shelf-title" tabindex="-1">
+                <header class="panel-head">
+                  <h2 id="shelf-title">Brick shelf</h2>
+                  <span class="count" id="shelf-count"></span>
+                </header>
+                <div id="bricks" class="shelf-list"></div>
+              </section>
+            </div>
           </div>
+          <section id="review-pane" role="tabpanel" aria-labelledby="tab-review" hidden></section>
+          <section
+            id="findings-pane"
+            role="tabpanel"
+            aria-labelledby="tab-findings"
+            hidden
+          ></section>
         </div>
       </main>
     </div>

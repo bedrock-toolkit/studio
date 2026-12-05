@@ -1,5 +1,7 @@
 # Building an interview kit in Brickbox Studio
 
+This record describes the first nine-brick workbench. The [study workspace experiment](study-workbench.md) covers the subsequent release, including review checkpoints, multi-interview projects, coding and portable study files.
+
 Can a researcher start with a recording, choose a method and check what it found against the original material? The workbench runs nine bricks locally. To try the shortest path, open Studio and choose **Run kit**. Review the two questions from the fictional station interview, then choose **Open source recording** to hear how one was asked. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
 
 ## What the researcher sees

@@ -88,7 +88,7 @@ svg:not(.symbols, .wires, .plot) {
   stroke-linejoin: round;
 }
 .shell {
-  width: min(91%, 86rem);
+  width: min(94%, 88rem);
   margin: 0 auto;
   padding-bottom: 4rem;
 }
@@ -106,16 +106,16 @@ svg:not(.symbols, .wires, .plot) {
 .masthead {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  min-height: 4.65rem;
-  border-bottom: 1px solid var(--ink);
+  gap: 0.85rem;
+  min-height: 3.9rem;
+  border-bottom: 1px solid #b9bcae;
 }
 .brand {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: 0.38rem;
-  font: 800 2rem/1 var(--display);
+  font: 800 1.65rem/1 var(--display);
   letter-spacing: -0.06em;
   text-decoration: none;
 }
@@ -123,11 +123,11 @@ svg:not(.symbols, .wires, .plot) {
   color: var(--blue);
 }
 .division {
-  font-size: 0.99rem;
-  font-weight: 600;
-  color: var(--muted);
+  font: 650 1.24rem/1.1 var(--display);
+  letter-spacing: -0.035em;
+  color: #464c3e;
   border-left: 1px solid var(--rule);
-  padding-left: 1rem;
+  padding-inline-start: 0.85rem;
 }
 .guide-link {
   display: inline-flex;
@@ -142,32 +142,11 @@ svg:not(.symbols, .wires, .plot) {
 .guide-link:hover {
   text-decoration: underline;
 }
-.intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  padding: clamp(2rem, 4vw, 3.8rem) 0 clamp(1.7rem, 3vw, 2.65rem);
-}
 h1,
 h2,
 h3,
 h4 {
   font-family: var(--display);
-}
-.intro h1 {
-  font-size: clamp(2.8rem, 5.1vw, 5.05rem);
-  line-height: 0.96;
-  letter-spacing: -0.067em;
-  font-weight: 760;
-}
-.intro h1 span {
-  color: var(--blue);
-}
-.intro p {
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: clamp(1rem, 1.3vw, 1.16rem);
 }
 .button,
 .plain,
@@ -201,10 +180,6 @@ h4 {
 .button.primary:active:enabled {
   box-shadow: 1px 1px 0 var(--ink);
   transform: translate(2px, 2px);
-}
-.run {
-  min-width: 8.7rem;
-  min-height: 3.1rem;
 }
 .run svg {
   width: 1rem;
@@ -255,8 +230,8 @@ h4 {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  min-height: 3.65rem;
-  padding: 0.7rem 1.25rem;
+  min-height: 3.7rem;
+  padding: 0.55rem 1.12rem;
   border-bottom: 1px solid var(--rule);
   background: #f8f8ef;
 }
@@ -271,7 +246,7 @@ h4 {
   color: var(--muted);
 }
 .canvas .count {
-  margin-left: auto;
+  margin-left: 0;
 }
 .mobile-shelf {
   display: none;
@@ -592,15 +567,15 @@ h4 {
   margin-left: auto;
 }
 .shelf-list {
-  display: grid;
-  padding: 0.25rem 0.75rem;
+  display: block;
 }
 .shelf-row {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 0.78rem;
-  padding: 0.72rem 0.2rem;
+  gap: 0.7rem;
+  padding: 0.48rem 0.9rem;
+  min-height: 46px;
   background: transparent;
   border: 0;
   text-align: left;
@@ -617,8 +592,8 @@ h4 {
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.4rem;
-  height: 1.95rem;
+  width: 2rem;
+  height: 1.55rem;
   margin-top: 0.15rem;
   background: var(--face);
   border: 1.25px solid #4e5646;
@@ -651,11 +626,12 @@ h4 {
   display: block;
 }
 .shelf-copy strong {
-  font: 710 1.03rem/1.17 var(--display);
+  font: 710 1rem/1.17 var(--display);
   letter-spacing: -0.02em;
 }
 .shelf-copy small {
   font-size: 0.77rem;
+  line-height: 1.15;
   color: var(--muted);
   margin-top: 0.18rem;
 }
@@ -902,9 +878,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 890px) {
-  .shell {
-    width: 94%;
-  }
   .studio-layout {
     grid-template-columns: minmax(0, 1fr) 15rem;
     gap: 0.8rem;
@@ -921,36 +894,8 @@ dialog::backdrop {
   }
 }
 @media (max-width: 700px) {
-  .shell {
-    width: 91%;
-  }
-  .masthead {
-    min-height: 4rem;
-    gap: 0.65rem;
-  }
-  .brand {
-    font-size: 1.62rem;
-  }
-  .division {
-    padding-left: 0.65rem;
-    font-size: 0.9rem;
-  }
   .guide-link {
     font-size: 0.85rem;
-  }
-  .intro {
-    flex-wrap: wrap;
-    gap: 1rem;
-    padding-block: 1.65rem 1.4rem;
-  }
-  .intro h1 {
-    font-size: clamp(2.7rem, 10vw, 3.7rem);
-  }
-  .intro p {
-    margin-top: 0.5rem;
-  }
-  .run {
-    min-width: 8rem;
   }
   .studio-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -963,9 +908,6 @@ dialog::backdrop {
   .panel-head h2,
   .results > header h2 {
     font-size: 1.37rem;
-  }
-  .canvas .count {
-    margin-left: 0;
   }
   .mobile-shelf {
     display: inline-flex;
@@ -1001,26 +943,6 @@ dialog::backdrop {
     background: #f1f2e8;
     padding-inline: 0.25rem;
   }
-  .shelf-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 0.6rem;
-  }
-  .shelf-row {
-    gap: 0.45rem;
-  }
-  .shelf-row > svg {
-    display: none;
-  }
-  .shelf-copy strong {
-    font-size: 0.95rem;
-  }
-  .shelf-piece {
-    width: 1.7rem;
-    height: 1.55rem;
-  }
-  .shelf-piece::after {
-    left: 0.95rem;
-  }
   .results {
     margin-top: 1.6rem;
   }
@@ -1046,15 +968,6 @@ dialog::backdrop {
   }
   .change span {
     display: none;
-  }
-  .shelf-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .shelf-row {
-    gap: 0.75rem;
-  }
-  .shelf-row > svg {
-    display: block;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1166,4 +1079,199 @@ dialog::backdrop {
   min-height: 44px;
   min-width: 44px;
   align-items: center;
+}
+
+/* The study is the workspace. Keep its header small enough to leave the canvas in view. */
+#boot {
+  margin-block: 1.25rem;
+}
+.workspace-nav {
+  margin-block: 0.35rem 1.3rem;
+}
+.workspace-tabs {
+  display: flex;
+  gap: clamp(0.1rem, 1.7vw, 1.5rem);
+  border-bottom: 1px solid #acb1a3;
+}
+.workspace-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.52rem;
+  min-height: 3.1rem;
+  padding: 0.35rem 0.7rem;
+  border: none;
+  background: transparent;
+  color: #505649;
+  font: 650 1.02rem/1.18 var(--body);
+}
+.workspace-tabs button[aria-selected="true"] {
+  color: #2839aa;
+  font-weight: 780;
+  box-shadow: inset 0 -3px currentColor;
+}
+.workspace-tabs button:hover {
+  background: #f0f0e5;
+}
+.workspace-tabs button:focus-visible {
+  z-index: 1;
+}
+[role="tabpanel"] {
+  min-width: 0;
+}
+.canvas .panel-head {
+  gap: 0.7rem;
+}
+.canvas .run {
+  margin-inline-start: auto;
+  min-width: 6.7rem;
+  min-height: 44px;
+  font-size: 0.94rem;
+}
+.shelf-family h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.9rem;
+  background: var(--cap);
+  border-block: 1px solid #aeb3a4;
+  font: 690 0.9rem/1.1 var(--body);
+  letter-spacing: -0.01em;
+}
+.shelf-family:first-child h3 {
+  border-top: 0;
+}
+.shelf-family h3 svg {
+  width: 1rem;
+  height: 1rem;
+}
+.shelf-row:focus-visible {
+  outline-offset: -3px;
+}
+.shelf-piece svg {
+  width: 1.02rem;
+  height: 1.02rem;
+}
+@media (max-width: 700px) {
+  .shell {
+    width: calc(100% - 1.6rem);
+  }
+  .masthead {
+    min-height: 3.5rem;
+    gap: 0.7rem;
+  }
+  .brand {
+    font-size: 1.5rem;
+  }
+  .division {
+    font-size: 1.09rem;
+    padding-inline-start: 0.7rem;
+  }
+  .workspace-nav {
+    margin-block: 0.25rem 0.9rem;
+  }
+  .workspace-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+  .workspace-tabs button {
+    font-size: 0.88rem;
+    padding: 0.35rem 0.2rem;
+    gap: 0.3rem;
+  }
+  .workspace-tabs button svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .canvas .panel-head {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.45rem 0.68rem;
+  }
+  .canvas .run {
+    margin-left: 0;
+    min-width: 5.2rem;
+    padding: 0.55rem 0.65rem;
+  }
+  .mobile-shelf {
+    gap: 0.2rem;
+    padding-inline: 0.5rem;
+    text-decoration: none;
+  }
+  .mobile-shelf:hover {
+    text-decoration: underline;
+  }
+  .canvas .count {
+    font-size: 0.75rem;
+  }
+  .shelf-row {
+    padding-block: 0.55rem;
+  }
+}
+@media (max-width: 480px) {
+  .canvas .panel-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "heading add run" "count add run";
+    row-gap: 0;
+  }
+  .canvas .panel-head h2 {
+    grid-area: heading;
+    align-self: end;
+  }
+  .canvas .count {
+    grid-area: count;
+    align-self: start;
+  }
+  .mobile-shelf {
+    grid-area: add;
+    margin-left: 0;
+  }
+  .canvas .run {
+    grid-area: run;
+  }
+}
+@media (max-width: 420px) {
+  .workspace-tabs {
+    grid-template-columns: minmax(0, 0.73fr) minmax(0, 1.22fr) minmax(0, 1.05fr);
+  }
+  .workspace-tabs button {
+    padding-inline: 0.1rem;
+    letter-spacing: -0.01em;
+    flex-direction: column;
+    min-height: 3.55rem;
+  }
+}
+@media (max-width: 354px) {
+  .mobile-shelf {
+    min-width: 44px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .mobile-shelf span {
+    display: none;
+  }
+  .canvas .panel-head h2 {
+    font-size: 1.18rem;
+  }
+  .canvas .run {
+    padding-inline: 0.5rem;
+  }
+}
+.checkpoint-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.checkpoint-option > input[type="checkbox"] {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  accent-color: var(--blue);
 }
