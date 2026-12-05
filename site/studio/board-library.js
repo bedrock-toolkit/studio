@@ -1,11 +1,12 @@
 // The shelf opens at the edge of the board so a brick can be dragged to a specific flow.
 import { catalog } from "./engine.js";
+import { brickGlyph } from "./board-flows.js";
 
 const utilities = {
-  goal: "Research goal",
-  findings: "Study findings",
-  results: "Compare results",
-  study: "Study book",
+  goal: ["Research goal", "inspect"],
+  findings: ["Study findings", "findings"],
+  results: ["Compare results", "layers"],
+  study: ["Study book", "book"],
 };
 const familyNames = {
   transcript: "Transcript",
@@ -46,20 +47,24 @@ export function createLibrary(host, { choose, drag }) {
     search.setAttribute("aria-label", "Find a brick");
     const list = el("div", "board-library-list");
     const methods = catalog.filter((m) => !from || interview?.kit.compatible(m.id, from));
-    const groups = new Map();
+    const groups = new Map(Object.values(familyNames).map((name) => [name, []]));
     for (const m of methods) {
       const name = familyNames[m.family] || m.family;
       if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push({ id: m.id, name: m.label, detail: m.tool, group: m.family });
+      groups.get(name).push({
+        id: m.id, name: m.label, detail: m.tool, group: m.family, color: m.color, glyph: m.id,
+      });
     }
     if (!from)
       groups.set(
         "Study tools",
-        Object.entries(utilities).map(([utility, name]) => ({
+        Object.entries(utilities).map(([utility, [name, glyph]]) => ({
           id: "utility/" + utility,
           name,
           detail: "",
           group: "study",
+          color: "study",
+          glyph,
         })),
       );
     function draw() {
@@ -78,12 +83,13 @@ export function createLibrary(host, { choose, drag }) {
           b.draggable = true;
           b.dataset.skill = m.id;
           b.dataset.family = m.group;
+          b.dataset.color = m.color;
           const copy = el("span", "");
           copy.append(el("strong", "", m.name));
           if (m.detail) copy.append(el("small", "", m.detail));
           const plus = el("span", "pick-plus", "+");
           plus.setAttribute("aria-hidden", "true");
-          b.append(copy, plus);
+          b.append(brickGlyph(m.glyph), copy, plus);
           b.onclick = () => {
             close();
             choose(m.id, { interview, from });

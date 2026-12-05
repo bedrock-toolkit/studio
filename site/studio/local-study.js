@@ -257,7 +257,7 @@ export async function openLocalStudy(
         );
         return false;
       }
-    } while (!disposed && study.active && last !== study.revision);
+    } while (!disposed && !study.disposed && last !== study.revision);
     status("saved", "Saved on this device");
     return true;
   }
@@ -269,7 +269,7 @@ export async function openLocalStudy(
       conflict ||
       clearing ||
       blockedEpoch === study.epoch ||
-      !study.active
+      study.disposed
     )
       return Promise.resolve(false);
     if (last === study.revision) return Promise.resolve(true);

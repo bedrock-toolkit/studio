@@ -241,7 +241,7 @@ export function createBoardCamera({ viewport, world, onMove, onSelect, onChange,
     }
   }
   listen(viewport, "pointerdown", (e) => {
-    if ((e.button !== 0 && e.button !== 1) || isControl(e.target)) return;
+    if (e.defaultPrevented || (e.button !== 0 && e.button !== 1) || isControl(e.target)) return;
     if (pointers.size && !pointers.has(e.pointerId) && e.pointerType !== "touch") return;
     commit(); // End any previous wheel gesture before this pointer sequence.
     if (holdingSpace) spaceSelection = null;
@@ -360,7 +360,7 @@ export function createBoardCamera({ viewport, world, onMove, onSelect, onChange,
   listen(window, "pointercancel", release);
   // A click produced by a screen reader has no preceding pointer sequence.
   listen(viewport, "click", (e) => {
-    if (e.detail !== 0 || isControl(e.target)) return;
+    if (e.defaultPrevented || e.detail !== 0 || isControl(e.target)) return;
     const item = targetItem(e.target);
     if (item) onSelect?.(item.dataset.key);
   });
@@ -374,15 +374,15 @@ export function createBoardCamera({ viewport, world, onMove, onSelect, onChange,
     viewport,
     "wheel",
     (e) => {
-      if (isControl(e.target) || pointers.size) return;
+      if (e.defaultPrevented || isControl(e.target)) return;
       e.preventDefault();
+      if (pointers.size) return;
       lastTap = null;
       const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.clientHeight : 1;
-      const dx = e.deltaX * scale,
-        dy = e.deltaY * scale;
-      if (e.ctrlKey || e.metaKey) zoomAt(state.zoom * Math.exp(clamp(-dy * 0.003, -2, 2)), point(e));
-      else if (e.shiftKey && !dx) change(state.x - dy, state.y, state.zoom);
-      else change(state.x - dx, state.y - dy, state.zoom);
+      // Trackpads may report horizontal-only wheel events. Anchor either axis to the pointer.
+      const distance = (e.deltaY || e.deltaX) * scale;
+      if (!distance) return;
+      zoomAt(state.zoom * Math.exp(clamp(-distance * 0.002, -2, 2)), point(e));
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(commit, 140);
     },
@@ -406,6 +406,7 @@ export function createBoardCamera({ viewport, world, onMove, onSelect, onChange,
   }
   listen(window, "blur", () => resetPointers());
   listen(window, "keydown", (e) => {
+    if (e.defaultPrevented) return;
     if (e.key === "Escape" && motion) {
       e.preventDefault();
       resetPointers(true);

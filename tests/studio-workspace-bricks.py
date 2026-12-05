@@ -10,7 +10,8 @@ from zlib import compress, crc32
 
 from playwright.sync_api import expect, sync_playwright
 
-from board_controls import choose_from_library, method_items, open_item
+from board_controls import choose_from_library, method_items, open_item, run_method
+from inline_controls import place_point, write_inline
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -51,41 +52,17 @@ def authored_objects(page, width):
     expect(sample).to_have_count(1)
     expect(section).to_contain_text("Interview analysis")
     expect(sample).to_contain_text("platform number")
-    positions = [geometry(obj) for obj in [section, sample, folder]]
-    open_item(section)
-    dialog.get_by_text("Position and size", exact=True).click()
-    dialog.get_by_label("Horizontal position").fill(str(positions[0]["left"] + 64))
-    dialog.get_by_label("Width", exact=True).fill(str(positions[0]["width"] + 100))
-    dialog.get_by_role("button", name="Save changes").click()
-    for before, item in zip(positions, [section, sample, folder]):
-        assert geometry(item)["left"] == before["left"] + 64, "Contained object did not travel with section"
-    assert geometry(section)["width"] == positions[0]["width"] + 100
-
-    note_button = tools.get_by_role("button", name="Add sticky note")
-    if width == 390:
-        note_button.tap()
-    else:
-        note_button.press("Enter")
-    dialog.get_by_label("Note", exact=True).fill("Check this with the field team")
-    dialog.get_by_label("Lavender", exact=True).check()
-    dialog.get_by_role("button", name="Add to board").click()
-    note = board.locator('.board-item[data-kind="note"]').filter(has_text="Check this with")
-    open_item(note)
-    dialog.get_by_label("Note", exact=True).fill("Check accessibility with the field team")
-    dialog.get_by_role("button", name="Save changes").click()
+    open_item(sample)
+    write_inline(page,"Check accessibility with the field team")
     note = board.locator('.board-item[data-kind="note"]').filter(has_text="Check accessibility")
-    expect(note.locator(".authored-face")).to_have_attribute("data-color", "lavender")
-
-    viewport = page.locator("#board-viewport")
-    title = tools.get_by_role("button", name="Add title")
-    if width >= 1000:
-        area = viewport.bounding_box()
-        title.drag_to(viewport, target_position={"x": area["width"] * .71, "y": area["height"] * .76})
+    text_tool = tools.locator('[data-board-tool="text"]')
+    if width == 390:
+        text_tool.tap()
     else:
-        title.tap()
-    dialog.get_by_label("Title", exact=True).fill("Navigation study")
-    dialog.get_by_role("button", name="Add to board").click()
-    expect(board.locator('.board-item[data-kind="title"]')).to_contain_text("Navigation study")
+        text_tool.click()
+    place_point(page,touch=width==390)
+    write_inline(page,"Meet at platform four")
+    expect(board.locator('.board-item[data-kind="text"]')).to_contain_text("Meet at platform four")
 
     tools.get_by_role("button", name="Add image").click()
     dialog.get_by_label("Image file").set_input_files({"name":"platform.png", "mimeType":"image/png", "buffer":png(64)})
@@ -134,8 +111,9 @@ def exercise(page, url, width):
     expect(view.locator(".rv-turn").first).to_be_visible()
     view.get_by_role("button", name="Back to workbench").click()
 
-    page.locator("#run").click()
-    expect(page.locator("#run")).to_have_text("Kit finished")
+    run_method(page,"turns")
+    expect(method_items(page,"turns").first.locator(".flow-state")).to_have_attribute("data-state","done")
+    expect(method_items(page,"questions").first.locator(".flow-state")).not_to_have_attribute("data-state","done")
     open_item(method_items(page, "turns").first)
     dialog = page.locator("#dialog")
     expect(dialog.locator("summary").first).to_have_text("Methodology")
@@ -148,7 +126,7 @@ def exercise(page, url, width):
     copied_view = method_items(page, "review").filter(has_text="Read the words")
     expect(copied_view).to_have_count(1)
     expect(method_items(page, "review")).to_have_count(2)
-    expect(page.locator("#run")).to_have_text("Kit finished")
+    expect(method_items(page,"turns").first.locator(".flow-state")).to_have_attribute("data-state","done")
     for key, before in locations.items():
         assert geometry(page.locator(f'#board-items .board-item[data-key="{key}"]')) == before
     assert pixel(page.locator('#board-items .board-item[data-kind="image"]')) == 190
@@ -175,6 +153,6 @@ if __name__ == "__main__":
                 exercise(page,f"http://127.0.0.1:{server.server_port}/studio/",width)
                 assert not errors,errors
                 page.close()
-                print(f"{width}px: authored objects, group move, local image replacement, custom review, run and reload passed.")
+                print(f"{width}px: inline text, local image replacement, custom review, contextual run and reload passed.")
             browser.close()
         server.shutdown()

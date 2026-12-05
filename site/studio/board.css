@@ -145,13 +145,142 @@ body:has(#whiteboard) {
 .board-item > .board-face:focus-visible {
   outline: 2px solid var(--board-focus);
 }
-.board-item[data-kind="folder"] > .board-face {
-  background: #fff9e7;
-  border-color: #a28b55;
+/* The front is the same size as its graph node. The cap, studs and side
+   project outside it so the connection sockets stay on the actual edge. */
+.board-item:has(.flow-face[data-color="mint"]) {
+  --face: #c4ddb7; --cap: #deedd5; --edge: #9db28e;
 }
-.board-item[data-kind="method"] > .board-face {
-  background: #fffffc;
-  border-color: #868f83;
+.board-item:has(.flow-face[data-color="pink"]) {
+  --face: #f1c7d5; --cap: #ffe2eb; --edge: #c49ba8;
+}
+.board-item:has(.flow-face[data-color="butter"]) {
+  --face: #efdc91; --cap: #fff3ba; --edge: #c9b268;
+}
+.board-item:has(.flow-face[data-color="lavender"]) {
+  --face: #d0c9ef; --cap: #ebe4ff; --edge: #a69abd;
+}
+.board-item:has(.flow-face[data-color="sky"]) {
+  --face: #b6d6e5; --cap: #dbeaf3; --edge: #83b3c5;
+}
+.board-item[data-kind="folder"] {
+  --face: #e2e1f7; --cap: #f1efff; --edge: #b2aecf;
+}
+.board-item[data-kind="utility"],
+.board-pick[data-color="study"] {
+  --face: #3a4bbe; --cap: #a9b5ff; --edge: #253580;
+}
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) {
+  --mould: #454a3f;
+  --depth: 5px;
+}
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) > .board-face {
+  position: relative;
+  background: var(--face);
+  border: 1.5px solid var(--mould);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #474d4026;
+}
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) > .board-face::before,
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) > .board-face::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.3px solid var(--mould);
+  pointer-events: none;
+}
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) > .board-face::before {
+  left: 0;
+  right: -1px;
+  top: calc(-1px - var(--depth));
+  height: calc(var(--depth) + 1px);
+  transform: skewX(-45deg);
+  transform-origin: left bottom;
+  border-radius: 2px 3px 0 0;
+  background: var(--cap);
+}
+.board-item:is([data-kind="folder"], [data-kind="method"], [data-kind="utility"]) > .board-face::after {
+  right: calc(-1px - var(--depth));
+  top: -1px;
+  bottom: 1px;
+  width: calc(1px + var(--depth));
+  transform: skewY(-45deg);
+  transform-origin: left top;
+  border-radius: 0 2px 2px 0;
+  background: var(--edge);
+}
+.board-item:is([data-kind="method"], [data-kind="utility"], [data-kind="folder"])::before,
+.board-item:is([data-kind="method"], [data-kind="utility"])::after {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  top: -10px;
+  left: 14px;
+  width: 20px;
+  height: 7px;
+  border: 1.4px solid var(--mould);
+  border-radius: 2px;
+  background: var(--cap);
+  box-shadow: inset 0 -2px var(--edge);
+  transform: skewX(-27deg);
+}
+.board-item:is([data-kind="method"], [data-kind="utility"])::after {
+  left: 43px;
+}
+.board-item[data-kind="folder"]::before {
+  top: -13px;
+  height: 10px;
+  width: 47px;
+  left: 15px;
+  border-radius: 4px 4px 1px 1px;
+}
+.board-item[data-kind="utility"] .authored-utility {
+  color: #fff;
+}
+.board-item[data-kind="utility"] .authored-utility-icon {
+  color: #fff;
+}
+.brick-run-handle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 4;
+  --handle-size: max(45px, calc(45px / var(--board-zoom, 1)));
+  right: calc(10px - var(--handle-size) / 2);
+  bottom: calc(100% - clamp(0px, 36px - var(--handle-size) / 2, 14px));
+  width: var(--handle-size);
+  height: var(--handle-size);
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.brick-run-handle::before {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid #2f3b77;
+  border-radius: 50%;
+  background: #394bb3;
+  box-shadow: 0 1px 0 #fff;
+}
+.brick-run-handle svg {
+  position: relative;
+  width: 13px;
+  height: 13px;
+}
+.board-item:focus-within .brick-run-handle,
+.board-item[data-selected="true"] .brick-run-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .board-item:hover .brick-run-handle { opacity: 1; pointer-events: auto; }
 }
 .board-item[data-kind="title"] > .board-face,
 .board-item[data-kind="text"] > .board-face {
@@ -192,10 +321,6 @@ body:has(#whiteboard) {
   border-color: #a1a59b;
   background: white;
 }
-.board-item[data-kind="utility"] > .board-face {
-  border-color: #b9bdac;
-  background: #fffdf3;
-}
 #whiteboard .wb-island {
   position: absolute;
   z-index: 12;
@@ -233,11 +358,11 @@ body:has(#whiteboard) {
   flex: 0 1 auto;
   min-width: 0;
 }
-.board-top .board-run-pill {
+.board-top .board-storage-pill {
   flex: none;
 }
 .board-file-pill,
-.board-run-pill,
+.board-storage-pill,
 #board-nav {
   display: flex;
   align-items: center;
@@ -297,7 +422,7 @@ body:has(#whiteboard) {
   width: 14px;
   height: 14px;
 }
-.board-run-pill {
+.board-storage-pill {
   right: var(--board-inset);
   top: var(--board-inset);
 }
@@ -324,31 +449,6 @@ body:has(#whiteboard) {
 .board-save:has([data-state="error"]),
 .board-save:has([data-state="conflict"]) {
   color: #8b331d;
-}
-#whiteboard #run {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  gap: 7px;
-  min-height: 44px;
-  min-width: 64px;
-  padding: 0 15px;
-  border: 0;
-  border-radius: 8px;
-  background: #3449b8;
-  color: white;
-  font: 680 14px/1.15 var(--body);
-}
-#whiteboard #run:enabled:hover {
-  background: #253995;
-}
-#whiteboard #run:disabled {
-  background: #626ca5;
-}
-#run svg {
-  width: 14px;
-  height: 14px;
 }
 #board-tools {
   top: 50%;
@@ -537,48 +637,63 @@ body:has(#whiteboard) {
   scrollbar-width: thin;
 }
 .board-pick-group {
-  padding-bottom: 7px;
+  padding: 0 5px 9px 2px;
 }
-.board-pick-group :is(h3, h4),
-h3.board-pick-group {
-  margin: 5px 0;
-  padding: 5px 7px;
-  border-bottom: 1px solid #d9dccf;
-  font: 700 13px/1.2 var(--body);
-  color: #495043;
+.board-pick-group h3 {
+  margin: 0;
+  padding: 9px 0 7px;
+  color: #464d40;
+  font: 690 13px/1.2 var(--body);
 }
 #board-library .board-pick {
-  display: flex;
-  gap: 7px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  gap: 9px;
   align-items: center;
+  width: calc(100% - 3px);
   min-height: 48px;
-  width: 100%;
-  margin: 0;
-  padding: 6px 7px;
+  margin: 2px 0 7px;
+  padding: 7px 9px;
+  border: 1px solid #535947;
+  border-radius: 3px;
+  background: var(--face);
+  color: #282e22;
+  box-shadow: 2px -2px 0 var(--cap), 3px -3px 0 #636752;
   text-align: left;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
   cursor: grab;
 }
-#board-library .board-pick:hover {
-  background: #f2f3e8;
+#board-library .board-pick[data-color="study"] {
+  color: white;
+}
+#board-library .board-pick:hover,
+#board-library .board-pick:focus-visible {
+  outline: 2px solid #34479e;
+  outline-offset: 1px;
+}
+.board-pick > svg:first-child {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .board-pick strong,
 .board-pick small {
   display: block;
 }
 .board-pick strong {
-  font: 690 15px/1.18 var(--display);
+  font: 710 15px/1.16 var(--display);
 }
 .board-pick small {
-  color: var(--board-muted);
-  font: 400 12px/1.27 var(--body);
-  margin-top: 3px;
+  font: 460 12px/1.18 var(--body);
+  margin-top: 2px;
 }
-.board-pick .pick-plus,
-.board-pick > svg:last-child {
-  margin-left: auto;
+.board-pick .pick-plus {
+  justify-self: center;
+  font: 500 18px/1 var(--body);
 }
 @media (max-width: 850px) {
   #board-actions {
@@ -608,11 +723,6 @@ h3.board-pick-group {
   #board-file {
     gap: 3px;
     padding: 0 4px;
-    font-size: 13px;
-  }
-  #whiteboard #run {
-    padding: 0 9px;
-    min-width: 57px;
     font-size: 13px;
   }
   .board-save {

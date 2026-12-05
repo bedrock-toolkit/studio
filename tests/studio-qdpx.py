@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from lxml import etree
 from playwright.sync_api import sync_playwright
 
-from board_controls import add_method, open_utility
+from board_controls import add_method, open_utility, run_method
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -93,7 +93,7 @@ def verify(binary, schema, coded):
 def download_from_studio(page, schema):
     add_method(page, "code-passages", "turns")
     dialog = page.locator("#dialog")
-    page.locator("#run").click()
+    run_method(page, "code-passages")
     dialog.get_by_role("button", name="Use whole turn").click()
     dialog.get_by_label("Code label", exact=True).fill("Timing")
     dialog.get_by_role("button", name="Finish coding").click()

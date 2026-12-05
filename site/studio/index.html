@@ -25,6 +25,8 @@
     <link rel="stylesheet" href="./desk.css" />
     <link rel="stylesheet" href="./board.css" />
     <link rel="stylesheet" href="./board-objects.css" />
+    <link rel="stylesheet" href="./board-authoring.css" />
+    <link rel="stylesheet" href="./board-menu.css" />
     <link rel="stylesheet" href="./board-flows.css" />
     <link rel="stylesheet" href="./board-materials.css" />
   </head>
@@ -65,6 +67,12 @@
         </symbol>
         <symbol id="i-turns" viewBox="0 0 24 24">
           <path d="M3 3h13v9H8l-5 3V3zm6 12h7l5-3v9h-8l-4-3z" />
+        </symbol>
+        <symbol id="i-audio" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+        </symbol>
+        <symbol id="i-yin" viewBox="0 0 24 24">
+          <path d="M2 16c3 0 2-11 5-11s2 14 5 14 2-11 5-11 2 7 5 7m-5 5h5" />
         </symbol>
         <symbol id="i-pitch" viewBox="0 0 24 24">
           <path d="M1 12h3l3-7 4 14 4-16 3 12 2-3h3" />
@@ -115,8 +123,13 @@
           <circle cx="16" cy="7" r="1" />
         </symbol>
         <symbol id="i-code-passages" viewBox="0 0 24 24"><use href="#i-code" /></symbol>
-        <symbol id="i-export-csv" viewBox="0 0 24 24"><use href="#i-export" /></symbol>
-        <symbol id="i-export-jsonld" viewBox="0 0 24 24"><use href="#i-export" /></symbol>
+        <symbol id="i-export-csv" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M10 9v11" />
+        </symbol>
+        <symbol id="i-export-jsonld" viewBox="0 0 24 24">
+          <circle cx="6" cy="12" r="3" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="19" r="3" />
+          <path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" />
+        </symbol>
         <symbol id="i-layers" viewBox="0 0 24 24">
           <path d="m2 8 10-5 10 5-10 5zm0 5 10 5 10-5m-20 5 10 5 10-5" />
         </symbol>
@@ -138,7 +151,8 @@
           />
         </symbol>
         <symbol id="wb-library" viewBox="0 0 24 24">
-          <path d="M3 5.5h11.3v11H3zM6.5 2h11.3v3.5m-11.2 15H18v-3m1-8v6m-3-3h6" />
+          <path d="m2 9 3.5-3h15L17 9H2v11h15V9m0 11 3.5-3V6" />
+          <path d="M6 6V3.5h4V6m3 0V3.5h4V6M7 14.5h5m-2.5-2.5v5" />
         </symbol>
         <symbol id="wb-folder" viewBox="0 0 24 24">
           <path d="M2 7V5a1 1 0 0 1 1-1h5l2 2h10a1 1 0 0 1 1 1v2m-19 0h19l-2.5 10H3.5z" />
@@ -190,7 +204,7 @@
               ><svg aria-hidden="true" focusable="false"><use href="#wb-chevron" /></svg>
             </button>
           </header>
-          <div class="board-run-pill wb-island">
+          <div class="board-storage-pill wb-island">
             <span
               class="board-save"
               tabindex="0"
@@ -200,9 +214,6 @@
               ><svg aria-hidden="true" focusable="false"><use href="#wb-local" /></svg
               ><span id="board-local-status" role="status">Opening…</span></span
             >
-            <button type="button" id="run" disabled>
-              <svg aria-hidden="true" focusable="false"><use href="#i-play" /></svg>Run kit
-            </button>
           </div>
         </div>
         <nav id="board-tools" class="wb-island" aria-label="Board tools">
@@ -253,15 +264,6 @@
             data-tip="Add text"
           >
             <svg aria-hidden="true" focusable="false"><use href="#wb-letter" /></svg>
-          </button>
-          <button
-            type="button"
-            class="wb-icon-button"
-            data-board-tool="title"
-            aria-label="Add title"
-            data-tip="Add title"
-          >
-            <svg aria-hidden="true" focusable="false"><use href="#wb-heading" /></svg>
           </button>
           <button
             type="button"

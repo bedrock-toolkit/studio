@@ -1,0 +1,72 @@
+.board-context-menu {
+  position: fixed;
+  z-index: 45;
+  display: grid;
+  width: max-content;
+  min-width: 168px;
+  max-width: min(290px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  padding: 5px;
+  border: 1.3px solid #676b61;
+  border-radius: 9px;
+  color: #242a24;
+  background: #fffef9;
+  box-shadow:
+    0 4px 0 rgb(38 42 38 / 0.1),
+    0 8px 26px rgb(38 42 38 / 0.12);
+}
+.board-context-menu[hidden] {
+  display: none;
+}
+.board-menu-title {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 14px/1.3 var(--display);
+  border-bottom: 1px solid #d6d7ce;
+  padding: 8px;
+  margin-bottom: 3px;
+}
+.board-context-menu button {
+  text-align: left;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 6px 9px;
+  font: 550 15px/1.25 var(--body);
+  cursor: pointer;
+}
+.board-context-menu button:is(:hover, :focus-visible) {
+  background: #e8edfb;
+  outline: 1px solid #5669b7;
+  outline-offset: -1px;
+}
+.board-context-menu .board-menu-remove {
+  color: #932f2d;
+}
+.board-context-menu [role="menuitemcheckbox"]::after {
+  content: "";
+  float: right;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  margin: 0.15em 0 0 1em;
+}
+.board-context-menu [aria-checked="true"]::after {
+  background: #dce7cf
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 6 3 3 5-6' fill='none' stroke='%23242a24' stroke-width='1.5'/%3E%3C/svg%3E")
+    center/contain;
+}
+.board-context-menu button:disabled {
+  color: #63685f;
+  cursor: default;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .board-context-menu button {
+    min-height: 44px;
+  }
+}

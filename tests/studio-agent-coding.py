@@ -8,7 +8,7 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from board_controls import add_method, open_item, open_utility
+from board_controls import add_method, open_item, open_utility, run_item
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -149,7 +149,7 @@ def exercise_board(page):
     add_method(page, "propose-codes", "turns")
     add_method(page, "review-codes", "propose-codes")
     csv_brick = add_method(page, "export-csv", "review-codes")
-    page.locator("#run").click()
+    run_item(page, csv_brick)
     with page.expect_download() as job:
         panel.get_by_role("button", name="Download agent request").click()
     request = json.loads(job.value.path().read_text())

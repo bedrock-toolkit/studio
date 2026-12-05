@@ -47,7 +47,6 @@ const isType = (a, type) => a?.type.endsWith("#" + type);
 let startingName = "";
 let queue = null;
 let paused = null;
-let loading = null;
 let selected = null;
 let comparison = null;
 let resultKey = "";
@@ -56,7 +55,7 @@ let settings = new Map();
 let controlId = 0;
 const sourceArtifacts = () => [...kit.sources.values()];
 const completed = () => kit.nodes.filter((node) => node.output);
-const busy = () => !!queue || !!loading;
+const busy = () => !!queue;
 
 function el(tag, className = "", text = "") {
   const element = document.createElement(tag);
@@ -168,25 +167,31 @@ function time(seconds) {
   return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
 }
 
-function choiceFor(node) {
-  const saved = settings.get(node.id);
-  if (saved?.inputId && saved.inputId !== kit.artifact(node.from)?.id) return;
+function choiceFor(node, interview = study.active) {
+  const saved = interview.settings.get(node.id);
+  if (saved?.inputId && saved.inputId !== interview.kit.artifact(node.from)?.id) return;
   return saved;
 }
 
-function wantsCheck(node) {
-  return !methodFor(node).interface && (checks.get(node.id) ?? node.skillId === "transcribe");
+function wantsCheck(node, interview = study.active) {
+  return (
+    !methodFor(node).interface &&
+    (interview.reviewFlags.get(node.id) ?? node.skillId === "transcribe")
+  );
 }
 
-function awaitsReview(node) {
-  return node.output && wantsCheck(node) && approvals.get(node.id) !== node.output.id;
+function awaitsReview(node, interview = study.active) {
+  return (
+    node.output && wantsCheck(node, interview) && interview.reviews.get(node.id) !== node.output.id
+  );
 }
 
-function pendingAncestor(node) {
-  let parent = nodeById(node.from);
+function pendingAncestor(node, interview = study.active) {
+  const findParent = (id) => interview.kit.nodes.find((n) => n.id === id);
+  let parent = findParent(node.from);
   while (parent) {
-    if (awaitsReview(parent)) return parent;
-    parent = nodeById(parent.from);
+    if (awaitsReview(parent, interview)) return parent;
+    parent = findParent(parent.from);
   }
   return null;
 }
@@ -239,10 +244,10 @@ const choiceLabels = {
   "review-codes": "Review suggestions",
 };
 
-function needsChoice(node) {
-  const input = kit.artifact(node.from);
-  if (!input || node.output || pendingAncestor(node)) return false;
-  const choice = choiceFor(node);
+function needsChoice(node, interview = study.active) {
+  const input = interview.kit.artifact(node.from);
+  if (!input || node.output || pendingAncestor(node, interview)) return false;
+  const choice = choiceFor(node, interview);
   switch (node.skillId) {
     case "quotes":
       return !!input.value.turns?.length && !Number.isInteger(choice?.index);
@@ -259,10 +264,6 @@ function needsChoice(node) {
   }
 }
 
-function choiceMessage(node) {
-  return choiceLabels[node.skillId] + " to continue.";
-}
-
 function graphSignature() {
   return JSON.stringify(kit.nodes.map((node) => [node.id, node.from]));
 }
@@ -273,51 +274,51 @@ function pauseForCurrentKit() {
   return node && (awaitsReview(node) || needsChoice(node)) ? paused : null;
 }
 
-function stepStatus(node) {
-  if (methodFor(node).interface) return "Open view";
-  if (node.status === "running")
-    return node.fraction === null ? "Running…" : Math.round(node.fraction * 100) + "%";
-  if (!node.from) return "Connect input";
-  if (node.status === "error") return "Needs attention";
-  if (awaitsReview(node)) return "Check result";
-  if (node.output) return approvals.get(node.id) === node.output.id ? "Checked" : "Done";
-  if (pendingAncestor(node)) return "Waiting for check";
-  if (needsChoice(node)) return choiceLabels[node.skillId];
-  if (!kit.isAttached(node.id)) return "Missing connection";
-  return kit.artifact(node.from) ? "Ready" : "Not run yet";
-}
-
-function refreshRun() {
-  const run = $("run");
-  const waiting = pauseForCurrentKit();
-  const review = kit.nodes.find(awaitsReview);
-  const process = kit.nodes.filter((n) => !methodFor(n).interface);
-  const loose = process.find((n) => !n.from);
-  const finished = process.length && process.every((n) => n.output);
-  const chooseFlow = study.interviews.length > 1 && !boardUI?.hasSelectedFlow() && !busy();
-  const runLabel = chooseFlow
-    ? "Run a flow"
-    : queue
-      ? "Stop run"
-      : waiting
-        ? stepStatus(nodeById(waiting.at))
-        : review
-          ? "Check result"
-          : loose
-            ? "Connect input"
-            : finished
-              ? "Kit finished"
-              : "Run kit";
-  run.disabled = !chooseFlow && (!process.length || !!loading || runLabel === "Kit finished");
-  if (run.dataset.label !== runLabel) {
-    run.dataset.label = runLabel;
-    run.replaceChildren(icon(queue ? "stop" : "play"), document.createTextNode(runLabel));
+function runControl(entry) {
+  const { interview, node, kind } = entry || {};
+  if (!interview || (kind !== "folder" && kind !== "method") || (node && methodFor(node).interface))
+    return null;
+  const owner = interview.kit;
+  const name = node ? methodFor(node).label : interview.name;
+  const scope = node ? "“" + name + "”" : "the “" + name + "” flow";
+  const control = (label, run, title = label + " · " + name) => ({
+    label,
+    title,
+    disabled: !run,
+    run,
+  });
+  const targets = node ? [node] : owner.nodes.filter((n) => !methodFor(n).interface);
+  if (!targets.length) return control("No methods to run", null);
+  const base = !node ? "Run flow" : node.output ? "Run again" : "Run brick";
+  if (queue) {
+    if (queue.owner === owner && (!node || queue.ids.includes(node.id)))
+      return control("Stop run", stopRun, "Stop running " + queue.scope);
+    return control(base, null, "Another run is in progress");
   }
-  run.title = study.active ? runLabel + " · " + study.active.name : runLabel;
+  for (const target of targets) {
+    let source = target;
+    while (source?.from) source = owner.nodes.find((n) => n.id === source.from);
+    if (source)
+      return control(
+        "Connect input",
+        () => boardUI.chooseInput(interview, source),
+        "Connect input to " + methodFor(source).label,
+      );
+  }
+  const ordered = owner.ordered(targets);
+  const next = ordered.find((n) => !n.output || awaitsReview(n, interview));
+  if (!node && !next) return control("Flow finished", null);
+  let label = base;
+  if (next && awaitsReview(next, interview)) label = "Check result";
+  else if (next && needsChoice(next, interview)) label = choiceLabels[next.skillId];
+  const forceId = node?.output && !next ? node.id : null;
+  const run = () => {
+    if (kit === owner) runDialog(targets, null, forceId, scope);
+  };
+  return control(label, run, (base === "Run again" && forceId ? "Rerun " : "Run ") + scope);
 }
 
 function render() {
-  refreshRun();
   if (resultWindow.open) renderResults();
   boardUI?.refresh();
 }
@@ -326,7 +327,7 @@ function dependencyList(id) {
   return [nodeById(id)].filter(Boolean);
 }
 
-function runDialog(nodes, compareTo, forceId) {
+function runDialog(nodes, compareTo, forceId, scope) {
   if (busy()) return;
   const targets = nodes.filter((n) => !methodFor(n).interface);
   if (!targets.length) return;
@@ -337,28 +338,41 @@ function runDialog(nodes, compareTo, forceId) {
     announce(error.message);
     return;
   }
-  const job = { owner: kit, ids: ordered.map((n) => n.id), compareTo, graph: graphSignature() };
-  const recomputed = forceId ? kit.descendants(forceId) : new Set();
-  const packages = [
-    ...new Set(
-      ordered
-        .filter((n) => !n.output || recomputed.has(n.id))
-        .map((n) => methodFor(n))
-        .filter((m) => m.downloadMB),
-    ),
-  ];
-  function start() {
-    closeDialog();
-    if (forceId) kit.invalidate(forceId);
-    paused = null;
-    execute(job);
-  }
-  if (!packages.length) return start();
+  const job = {
+    owner: kit,
+    ids: ordered.map((n) => n.id),
+    compareTo,
+    forceId,
+    graph: graphSignature(),
+    scope: scope || "“" + methodFor(targets.at(-1)).label + "”",
+  };
+  execute(job);
+}
+
+function requestRunConsent(job) {
+  const recomputed = job.forceId ? kit.descendants(job.forceId) : new Set();
+  const packages = new Set(
+    job.ids
+      .map(nodeById)
+      .filter((n) => n && (!n.output || recomputed.has(n.id)))
+      .map(methodFor)
+      .filter((method) => method.downloadMB),
+  );
   const list = el("ul", "claims");
   for (const m of packages) list.append(el("li", "", m.label + " · about " + m.downloadMB + " MB"));
   const actions = el("div", "dialog-actions");
   actions.append(
-    action("Load and run", "button primary", start, "play"),
+    action(
+      "Load and run",
+      "button primary",
+      () => {
+        closeDialog();
+        if (kit !== job.owner || job.graph !== graphSignature()) return;
+        job.consented = true;
+        execute(job);
+      },
+      "play",
+    ),
     action("Cancel", "plain", closeDialog),
   );
   openDialog(
@@ -366,11 +380,20 @@ function runDialog(nodes, compareTo, forceId) {
     el(
       "p",
       "",
-      "These bricks may need to download software to this browser. Your material stays on this device.",
+      "To run " +
+        job.scope +
+        ", these tools may need to download software. Your material stays on this device.",
     ),
     list,
     actions,
   );
+}
+
+function waitForResearcher(job, node) {
+  queue = null;
+  paused = { ...job, at: node.id };
+  render();
+  nodeDialog(node.id);
 }
 
 async function execute(job) {
@@ -382,25 +405,24 @@ async function execute(job) {
     for (const id of job.ids) {
       if (queue !== job) return;
       const node = nodeById(id);
-      if (!node) break;
-      if (!node.output && !needsChoice(node)) await kit.run(id, optionsFor(node));
-      if (queue !== job) return;
-      if (awaitsReview(node) || needsChoice(node)) {
-        queue = null;
-        paused = { ...job, at: id };
-        render();
-        nodeDialog(id);
-        return;
+      if (!node) return;
+      if (awaitsReview(node) || needsChoice(node)) return waitForResearcher(job, node);
+      if (!node.output || job.forceId === id) {
+        if (methodFor(node).downloadMB && !job.consented) {
+          queue = null;
+          requestRunConsent(job);
+          return;
+        }
+        if (job.forceId === id) job.forceId = null;
+        await kit.run(id, optionsFor(node));
       }
+      if (queue !== job) return;
+      if (awaitsReview(node)) return waitForResearcher(job, node);
     }
     const last = job.ids.at(-1);
     selected = job.compareTo || last;
     comparison = job.compareTo ? last : null;
-    announce(
-      kit.nodes.every((n) => methodFor(n).interface || n.output)
-        ? "Finished. Your results are ready."
-        : "Brick finished. Run the kit to continue.",
-    );
+    announce("Finished running " + job.scope + ".");
     renderResults(true);
     if (job.compareTo) openResultsDesk();
   } catch (error) {
@@ -418,22 +440,11 @@ function stopRun() {
   render();
 }
 
-function resumeAfterChoice(job, id, wholeKit = false) {
+function resumeAfterChoice(job, id) {
   closeDialog();
   render();
   if (job?.at === id && job.owner === kit) execute(job);
-  else runDialog(wholeKit ? kit.nodes : dependencyList(id));
-}
-
-function primaryAction() {
-  if (queue) return stopRun();
-  const waiting = pauseForCurrentKit();
-  const next = waiting
-    ? nodeById(waiting.at)
-    : kit.nodes.find(awaitsReview) || kit.nodes.find((n) => !n.from && !methodFor(n).interface);
-  if (next && !next.from) boardUI.chooseInput(study.active, next);
-  else if (next) nodeDialog(next.id);
-  else runDialog(kit.nodes);
+  else runDialog(dependencyList(id));
 }
 
 function inputEditor(node, input) {
@@ -541,6 +552,9 @@ function nodeDialog(id) {
       ? inputEditor(node, input)
       : null;
   const children = editor ? [editor] : [];
+  const pausedJob = pauseForCurrentKit();
+  if (pausedJob?.at === id)
+    children.unshift(el("p", "muted", "Paused while running " + pausedJob.scope + "."));
   if (awaitsReview(node))
     children.push(
       el(
@@ -579,7 +593,7 @@ function nodeDialog(id) {
           "p",
           "muted",
           node.from
-            ? "Run the kit to prepare the input from " + labelOf(node.from) + "."
+            ? "Run this brick to prepare its input from " + labelOf(node.from) + "."
             : "Connect an input on the workbench to open the editor.",
         ),
       );
@@ -591,13 +605,17 @@ function nodeDialog(id) {
     if (awaitsReview(node)) {
       controls.append(
         action(
-          "Approve and continue",
+          job?.at === id ? "Approve and continue" : "Approve result",
           "button primary",
           () => {
             recordDecision(node, "approved");
             approvals.set(id, node.output.id);
             study.touch();
-            resumeAfterChoice(job, id, true);
+            if (job?.at === id) resumeAfterChoice(job, id);
+            else {
+              closeDialog();
+              render();
+            }
           },
           "check",
         ),
@@ -613,7 +631,7 @@ function nodeDialog(id) {
               ? "Transcript rejected. Running Whisper again may return the same words. Use a corrected transcript as the next brick’s input."
               : "Result rejected. Run the brick again when you’re ready.",
           );
-          $("run").focus();
+          boardUI.revealMethod(study.active, id);
         }),
       );
     }
@@ -715,16 +733,19 @@ function sourcePreview(source) {
 
 function activateInterview(interview) {
   unsubscribeKit?.();
+  paused = null;
   closeDialog();
-  kit = interview.kit;
-  settings = interview.settings;
-  checks = interview.reviewFlags;
-  approvals = interview.reviews;
-  startingName = interview.name;
+  kit = interview?.kit || createStudio();
+  settings = interview?.settings || new Map();
+  checks = interview?.reviewFlags || new Map();
+  approvals = interview?.reviews || new Map();
+  startingName = interview?.name || "";
   selected = comparison = null;
   resultKey = "";
   if (desk.box.open && !desk.body.contains(studyHost)) desk.close();
-  unsubscribeKit = kit.subscribe(render);
+  if (resultWindow.open) resultWindow.close();
+  renderResults(true);
+  unsubscribeKit = interview ? kit.subscribe(render) : null;
   render();
 }
 
@@ -1206,7 +1227,14 @@ function renderResults(force = false) {
   $("result-count").textContent = ready.length ? plural(ready.length, "result") : "";
   if (!ready.length) {
     const empty = el("p", "empty-result");
-    empty.append(icon("text"), document.createTextNode("Run a brick to see what it found."));
+    empty.append(
+      icon("text"),
+      document.createTextNode(
+        study.active
+          ? "Run a brick to see what it found."
+          : "Add an interview folder and material to start a flow.",
+      ),
+    );
     $("output").replaceChildren(empty);
     return;
   }
@@ -1323,10 +1351,8 @@ function renderResults(force = false) {
   $("output").replaceChildren(nav, grid);
 }
 
-$("run").addEventListener("click", () => boardUI.runFlow(primaryAction));
 $("close").addEventListener("click", closeDialog);
 $("dialog").addEventListener("close", () => {
-  if (loading) loading.abort();
   for (const media of $("dialog-body").querySelectorAll("video,audio")) media.pause();
 });
 const study = createStudy({ canSwitch: () => !busy(), onActivate: activateInterview });
@@ -1407,7 +1433,7 @@ boardUI = createResearchBoard({
   desk,
   announce,
   openLayers,
-  refreshRun,
+  runControl,
   openBrick: (node) => nodeDialog(node.id),
   rewire,
   removeNode,
@@ -1425,7 +1451,6 @@ boardUI = createResearchBoard({
     study.touch();
     render();
   },
-  rerun: (node) => runDialog(dependencyList(node.id), null, node.id),
 });
 study.subscribe(() => boardUI.refresh());
 try {

@@ -7,6 +7,7 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 from board_controls import open_item
+from inline_controls import blank_rect, write_inline, world_point
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -38,22 +39,16 @@ def main():
             original=rectangle(section); before=methods(); wires=edges()
             assert len(before)>=2 and len(wires)>=2
             open_item(section)
-            dialog=page.locator("#dialog[open]")
-            dialog.get_by_label("Section name").fill("Listen and observe")
-            dialog.locator("summary",has_text="Position and size").click()
-            dialog.get_by_label("Horizontal position").fill(str(original["left"]+160))
-            dialog.get_by_label("Vertical position").fill(str(original["top"]+75))
-            dialog.get_by_role("button",name="Save changes").click()
+            write_inline(page,"Listen and observe")
             expect(section).to_contain_text("Listen and observe")
             expect(section).to_have_attribute("data-selected","true")
-            for node,(x,y) in before.items():
-                assert methods()[node]==[x+160,y+75]
-            assert edges()==wires
-            # Keyboard movement must move the selected section and all its children together.
+            # Move the selected frame. Children travel by the same world delta.
             section.press("Shift+ArrowRight")
-            moved=rectangle(section); delta=moved["left"]-(original["left"]+160)
-            assert delta>0
-            assert all(methods()[n]==[x+160+delta,y+75] for n,(x,y) in before.items())
+            section.press("Shift+ArrowDown")
+            moved=rectangle(section)
+            dx=moved["left"]-original["left"]; dy=moved["top"]-original["top"]
+            assert dx>0 and dy>0
+            assert all(methods()[n]==[x+dx,y+dy] for n,(x,y) in before.items())
             expect(section).to_have_attribute("data-selected","true")
             assert edges()==wires
 
@@ -71,16 +66,23 @@ def main():
             page.mouse.up()
             moved=rectangle(section)
             assert moved["height"]>old_size["height"] and edges()==wires
-            assert all(methods()[n]==[x+160+delta,y+75] for n,(x,y) in before.items())
+            assert all(methods()[n]==[x+dx,y+dy] for n,(x,y) in before.items())
 
+            # Draw another section directly using screen coordinates at a non-unit zoom.
+            page.locator("#board-zoom-out").click()
+            box=blank_rect(page,176,112)
+            start=(box["x"]+box["width"],box["y"]+box["height"])
+            end=(box["x"],box["y"])
+            wx,wy,zoom=world_point(page,*end)
+            assert abs(zoom-1)>.01
             page.locator('[data-board-tool="section"]').click()
-            dialog.get_by_label("Section name").fill("Later")
-            dialog.locator("summary",has_text="Position and size").click()
-            dialog.get_by_label("Horizontal position").fill("3200")
-            dialog.get_by_label("Vertical position").fill("-600")
-            dialog.get_by_role("button",name="Add to board").click()
+            page.mouse.move(*start);page.mouse.down();page.mouse.move(*end,steps=9);page.mouse.up()
+            write_inline(page,"Later")
             empty=board.locator('.board-item[data-kind="section"]').filter(has_text="Later")
             expect(empty).to_have_attribute("data-selected","true")
+            drawn=rectangle(empty)
+            assert abs(drawn["left"]-wx)<=2 and abs(drawn["top"]-wy)<=2
+            assert abs(drawn["width"]-box["width"]/zoom)<=2 and abs(drawn["height"]-box["height"]/zoom)<=2
             empty_key=empty.get_attribute("data-key")
             after=methods()
             empty.press("Shift+ArrowLeft")

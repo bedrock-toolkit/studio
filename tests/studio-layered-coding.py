@@ -8,7 +8,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from board_controls import add_method, method_items
+from board_controls import add_method, method_items, run_folder
 
 
 class Site(SimpleHTTPRequestHandler):
@@ -126,7 +126,7 @@ def check_workbench(page):
     add_method(page, "yin", "audio")
     add_method(page, "label-speakers", "turns")
     add_method(page, "code-passages", "turns")
-    page.locator("#run").click()
+    run_folder(page)
     if modal.get_by_role("button", name="Load and run", exact=True).is_visible():
         modal.get_by_role("button", name="Load and run", exact=True).click()
     modal.get_by_label("Speaker label", exact=True).fill("Platform guide")

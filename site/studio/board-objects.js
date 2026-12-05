@@ -14,7 +14,7 @@ const tools = {
   findings: { name: "Study findings", symbol: "findings" },
   results: { name: "Compare results", symbol: "layers" },
 };
-const colors = {
+export const boardColors = {
   gold: "Butter yellow",
   pink: "Rose",
   mint: "Mint",
@@ -176,7 +176,7 @@ function palette(color) {
   const group = el("fieldset", "board-object-palette");
   group.append(el("legend", "", "Colour"));
   const name = "board-colour-" + crypto.randomUUID();
-  const options = Object.entries(colors).map(([key, caption]) => {
+  const options = Object.entries(boardColors).map(([key, caption]) => {
     const label = el("label", "board-object-swatch");
     label.dataset.color = key;
     const radio = el("input");

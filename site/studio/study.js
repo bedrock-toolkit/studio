@@ -165,11 +165,13 @@ function copySetup(origin, target) {
   }
 }
 
-function disposeInterview(record) {
+function disposeInterview(record, retainedUrls = new Set()) {
   const inputs = [...record.kit.sources.values()];
   record.unsubscribe?.();
   record.kit.dispose();
-  inputs.forEach(releaseSource);
+  for (const source of inputs) {
+    if (!retainedUrls.has(source.value?.url)) releaseSource(source);
+  }
 }
 
 const additionalMaterialId =
@@ -652,7 +654,8 @@ export function createStudy({
 } = {}) {
   const listeners = new Set();
   let records = [],
-    active,
+    active = null,
+    disposed = false,
     revision = 0,
     saved = 0,
     notifyQueued = false;
@@ -669,6 +672,7 @@ export function createStudy({
     notify();
   }
   function guard() {
+    if (disposed) throw new Error("This study has closed.");
     if (
       !canSwitch() ||
       records.some((r) => r.kit.nodes.some((n) => n.status === "running"))
@@ -728,6 +732,9 @@ export function createStudy({
     get interviews() {
       return records.slice();
     },
+    get disposed() {
+      return disposed;
+    },
     get dirty() {
       return revision !== saved;
     },
@@ -773,6 +780,37 @@ export function createStudy({
       if (initial && records.length === 1) saved = revision;
       selected(record);
       return record;
+    },
+    removeInterview(id) {
+      const index = records.findIndex(record => record.id === id);
+      if (index < 0) return false;
+      guard();
+      const [removed] = records.splice(index, 1);
+      const board = study.board;
+      const retainedUrls = new Set();
+      const retainedKeys = new Set(board.items.map(item => item.id));
+      for (const sibling of records) {
+        for (const source of sibling.kit.sources.values()) {
+          if (source.value?.url) retainedUrls.add(source.value.url);
+        }
+        for (const node of sibling.kit.nodes) retainedKeys.add("method:" + sibling.id + ":" + node.id);
+      }
+      const prefix = "method:" + id + ":";
+      for (const key of Object.keys(board.positions)) {
+        if ((key === "folder:" + id || key.startsWith(prefix)) && !retainedKeys.has(key))
+          delete board.positions[key];
+      }
+      if (board.pendingSections) {
+        board.pendingSections = board.pendingSections.filter(group => group.interviewId !== id);
+        if (!board.pendingSections.length) delete board.pendingSections;
+      }
+      touch();
+      try {
+        if (removed === active) selected(records[index] || records[index - 1] || null);
+      } finally {
+        disposeInterview(removed, retainedUrls);
+      }
+      return true;
     },
     activate(id) {
       if (active?.id === id) return;
@@ -857,7 +895,7 @@ export function createStudy({
         question: study.question,
         goal: study.goal,
         guide: study.guide,
-        active: active?.id,
+        active: active?.id ?? null,
         interviews: records.map(snapshotInterview),
       };
     },
@@ -884,8 +922,7 @@ export function createStudy({
         !string(doc.title) ||
         !string(doc.question) ||
         !string(doc.guide) ||
-        !Array.isArray(doc.interviews) ||
-        !doc.interviews.length
+        !Array.isArray(doc.interviews)
       )
         badFile();
       const goal = restoreGoal(doc.goal, doc.question);
@@ -899,15 +936,15 @@ export function createStudy({
           await validateCodingArchive(next.at(-1), goal);
         }
         prepareWorkbenchSections(board, next, doc.board);
-        chosen = next.find((r) => r.id === doc.active);
-        if (!chosen) badFile();
+        chosen = next.find((r) => r.id === doc.active) || null;
+        if (!chosen && (next.length || doc.active != null)) badFile();
         guard();
         if (revision !== before)
           throw new Error(
             "The study changed while opening this file. Save your changes and try again.",
           );
       } catch (error) {
-        next.forEach(disposeInterview);
+        next.forEach(record => disposeInterview(record));
         throw error;
       }
       const old = records;
@@ -924,12 +961,13 @@ export function createStudy({
       touch();
       saved = revision;
       selected(chosen);
-      old.forEach(disposeInterview);
+      old.forEach(record => disposeInterview(record));
       return chosen;
     },
     dispose() {
+      disposed = true;
       listeners.clear();
-      records.forEach(disposeInterview);
+      records.forEach(record => disposeInterview(record));
       records = [];
       active = null;
     },
@@ -1058,7 +1096,7 @@ function drawOverview(host, model) {
   host.replaceChildren();
   if (!model.rows.length) {
     host.append(
-      make("p", "Add a brick to an interview to see its progress here."),
+      make("p", model.header.length ? "Add a brick to an interview to see its progress here." : "Add an interview folder to start a flow."),
     );
     return;
   }
@@ -1410,9 +1448,9 @@ export function mountStudy(host, study, { openDetails = false } = {}) {
     ]);
     const key = JSON.stringify(options);
     if (listKey !== key) {
-      active.replaceChildren(
-        ...options.map(([id, label]) => new Option(label, id)),
-      );
+      active.replaceChildren(...(options.length
+        ? options.map(([id, label]) => new Option(label, id))
+        : [new Option("No interview folders", "")]));
       listKey = key;
     }
     active.value = record?.id || "";

@@ -33,6 +33,28 @@ def select_item(item):
     expect(item).to_have_attribute("data-selected", "true")
 
 
+def run_control(page, item, scope):
+    select_item(item)
+    control = page.locator(f'#board-actions [data-run-scope="{scope}"]')
+    expect(control).to_be_visible()
+    return control
+
+
+def run_item(page, item, scope="method"):
+    control = run_control(page, item, scope)
+    control.click()
+    return control
+
+
+def run_method(page, skill, index=0):
+    return run_item(page, method_items(page, skill).nth(index))
+
+
+def run_folder(page, index=0):
+    folders = page.locator('#board-items [data-kind="folder"]')
+    return run_item(page, folders.nth(index), "folder")
+
+
 def add_method(page, skill, source):
     items = method_items(page, skill)
     count = items.count()

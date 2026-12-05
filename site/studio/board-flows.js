@@ -105,7 +105,7 @@ function textElement(tag, className, text) {
   return element;
 }
 
-function glyph(name) {
+export function brickGlyph(name) {
   const svg = svgElement("svg", {
     viewBox: "0 0 24 24",
     "aria-hidden": "true",
@@ -120,7 +120,7 @@ function glyph(name) {
   } else
     svg.append(
       svgElement("use", {
-        href: "#i-" + (["audio", "yin"].includes(name) ? "pitch" : name),
+        href: "#i-" + name,
       }),
     );
   return svg;
@@ -217,7 +217,7 @@ export function renderFlowFace(entry) {
   face.dataset.color = method?.color || "folder";
   const symbol = document.createElement("span");
   symbol.className = "flow-symbol";
-  symbol.append(glyph(folder ? "folder" : node.skillId));
+  symbol.append(brickGlyph(folder ? "folder" : node.skillId));
   const title = textElement("strong", "flow-name", nameOf(entry));
   title.title = title.textContent;
   const implementation = textElement(
@@ -233,7 +233,7 @@ export function renderFlowFace(entry) {
   const state = textElement("span", "flow-state", label);
   state.dataset.state = kind;
   if (kind === "done" || kind === "attention")
-    state.prepend(glyph(kind === "done" ? "check" : "alert"));
+    state.prepend(brickGlyph(kind === "done" ? "check" : "alert"));
   face.append(symbol, title, implementation, state);
   if (kind === "running") {
     const progress = document.createElement("span");

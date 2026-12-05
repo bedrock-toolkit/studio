@@ -4,7 +4,7 @@ Bedrock is an experimental toolkit for making research methods reproducible and 
 
 ## Research board
 
-[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to try the fictional station interview. Each interview has a folder and a flow on the same canvas. Choose **Run kit**, then click a brick’s name to inspect its result. Click **Review interview** to play the recording alongside its captions.
+[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to try the fictional station interview. Each interview has a folder and a flow on the same canvas. Select a folder and choose **Run flow** to process that interview. To run one branch, select its method and choose **Run brick**. Click the brick’s name to inspect its result. Click **Review interview** to play the recording alongside its captions.
 
 Use the left toolbar to add methods, interview folders, stickies, text, titles, images and sections. **Fit board** shows every flow. The board saves on this device. Open the board name and choose **Study details and backups** to transfer a study ZIP.
 

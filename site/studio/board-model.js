@@ -178,6 +178,19 @@ export function updateItem(board, id, changes) {
   Object.assign(item, next);
   return item;
 }
+// A display change keeps the same object, position and words.
+export function setBoardTextStyle(board, id, kind) {
+  const item = board.items.find(candidate => candidate.id === id);
+  if (!item || !["text", "title"].includes(item.kind) || !["text", "title"].includes(kind)) bad();
+  if (item.kind === kind) return item;
+  const previous = item.kind === "title" ? "title" : "text";
+  const words = item[previous] || "";
+  delete item[previous];
+  item.kind = kind;
+  item[kind === "title" ? "title" : "text"] = words;
+  return item;
+}
+
 export function removeItem(board, id) {
   const index = board.items.findIndex((item) => item.id === id);
   if (index < 0) return false;

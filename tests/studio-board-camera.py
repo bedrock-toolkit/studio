@@ -117,19 +117,47 @@ def gestures(page):
     page.locator("#view").press("ArrowRight")
     close(state(page)["x"], -238)
     page.evaluate("camera.setMode('select'); camera.setState({x:0,y:0,zoom:1});log.change.length=0")
-    # Scroll and zoom operate around the pointer; no wheel event on a control is intercepted.
-    page.mouse.move(110, 75)
-    page.mouse.wheel(27, 38)
-    page.wait_for_function("log.change.length===1")
-    close(state(page)["x"], -27)
-    close(state(page)["y"], -38)
+    # Even on a scrollable page, an ordinary wheel keeps the world point under the pointer.
+    page.evaluate("document.body.style.minHeight='180vh'")
     anchor = page.evaluate("camera.toWorld(110,75)")
-    page.locator("#view").dispatch_event("wheel",{"clientX":110,"clientY":75,"deltaY":-110,"ctrlKey":True})
+    page.mouse.move(110,75)
+    page.mouse.wheel(27,38)
+    page.wait_for_function("log.change.length===1")
+    assert state(page)["zoom"] < 1 and page.evaluate("scrollY") == 0
+    close(page.evaluate("camera.toWorld(110,75).x"), anchor["x"])
+    close(page.evaluate("camera.toWorld(110,75).y"), anchor["y"])
+    page.mouse.wheel(0,-38)
     page.wait_for_function("log.change.length===2")
-    newer = page.evaluate("camera.toWorld(110,75)")
-    close(newer["x"],anchor["x"])
-    close(newer["y"],anchor["y"])
-    assert state(page)["zoom"] > 1
+    for coordinate, expected in initial.items():
+        close(state(page)[coordinate], expected)
+    # Pinch-wheel, horizontal-only devices, and line-based wheels use the same anchored zoom.
+    for index, event in enumerate([{"deltaY":-110,"ctrlKey":True},
+                                   {"deltaX":-18,"shiftKey":True},{"deltaY":-1,"deltaMode":1}],3):
+        before_zoom = state(page)["zoom"]
+        page.locator("#view").dispatch_event("wheel",{"clientX":110,"clientY":75,**event})
+        page.wait_for_function(f"log.change.length==={index}")
+        assert state(page)["zoom"] > before_zoom
+        newer = page.evaluate("camera.toWorld(110,75)")
+        close(newer["x"],anchor["x"])
+        close(newer["y"],anchor["y"])
+    # Inline editors own scrolling even though their elements live under the viewport.
+    page.evaluate("""() => {
+      const editor=document.createElement('div'); editor.id='editor'; editor.dataset.boardControl='';
+      editor.style.cssText='position:absolute;right:4px;top:4px;width:95px;height:80px;overflow:auto;background:white';
+      const text=document.createElement('div'); text.style.height='520px';text.textContent='Editor';
+      editor.append(text);view.append(editor);
+    }""")
+    before = state(page)
+    page.locator("#editor").hover()
+    page.mouse.wheel(0,95)
+    page.wait_for_function("document.querySelector('#editor').scrollTop > 0")
+    assert state(page)==before and page.evaluate("scrollY")==0
+    page.evaluate("document.querySelector('#editor').remove();document.body.style.minHeight=''")
+    # A capture-phase placement handler can own a tap without selecting, opening or moving the brick.
+    page.evaluate("camera.setState({x:0,y:0,zoom:1}); view.addEventListener('pointerdown', e => e.preventDefault(), {capture:true,once:true})")
+    counts = page.evaluate("[log.select.length,log.open.length,log.move.length]")
+    title.click()
+    assert page.evaluate("[log.select.length,log.open.length,log.move.length]")==counts
     # Dragging empty space continues outside the initial surface with no camera bounds.
     page.evaluate("camera.setState({x:-2800,y:1900,zoom:1.75})")
     page.mouse.move(100, 100)
