@@ -89,7 +89,7 @@ if __name__ == "__main__":
             page = browser.new_page(viewport={"width":1440, "height":940})
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            exercise(page, f"http://127.0.0.1:{server.server_port}/studio/")
+            exercise(page, f"http://127.0.0.1:{server.server_port}/studio/board.html")
             assert not errors, errors
             browser.close()
         server.shutdown()

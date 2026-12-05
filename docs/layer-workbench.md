@@ -2,7 +2,7 @@
 
 This record describes the workbench before the shared canvas. [Current research board](research-board.md)
 
-**Review interview** opens a workspace attached to one source. The recording plays alongside the available transcript, measurements and annotations. Close it to return to the same bricks. Click a processing brick to see its title, the exact tool, a **Methodology** disclosure and what the tool produced. Method cards identify the implementation, evidence and known limitations. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
+**Review interview** opens a workspace attached to one source. The recording plays alongside the available transcript, measurements and annotations. Close it to return to the same bricks. Click a processing brick to see its title, the exact tool, a **Methodology** disclosure and what the tool produced. Method cards identify the implementation, evidence and known limitations. [Open the research board](https://bedrock-toolkit.github.io/studio/studio/board.html)
 
 ## Try it on the station interview
 

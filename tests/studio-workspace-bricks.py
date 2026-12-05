@@ -174,7 +174,7 @@ if __name__ == "__main__":
                 page = browser.new_page(viewport={"width":width,"height":920},has_touch=width==390)
                 errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
-                exercise(page,f"http://127.0.0.1:{server.server_port}/studio/",width)
+                exercise(page,f"http://127.0.0.1:{server.server_port}/studio/board.html",width)
                 assert not errors,errors
                 page.close()
                 print(f"{width}px: inline text, local image replacement, custom review, contextual run and reload passed.")

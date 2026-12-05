@@ -100,7 +100,7 @@ def main():
         with sync_playwright() as pw, TemporaryDirectory() as temp:
             browser = pw.chromium.launch(executable_path=which("chromium"))
             page = browser.new_page(viewport={"width":390,"height":844})
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/")
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/board.html")
             page.locator("#app").wait_for()
             page.evaluate(CHECK)
             page.on("dialog", lambda dialog: dialog.accept())

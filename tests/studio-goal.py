@@ -108,7 +108,7 @@ def main():
                 page = browser.new_page(viewport={"width":390, "height":844})
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
                 exercise(page, Path(temp))
                 assert not errors, errors
                 print(f"Chromium {browser.version}: verified goal brick, writing-file handoff, "

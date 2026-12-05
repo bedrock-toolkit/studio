@@ -81,16 +81,21 @@ async function fetchSample(url, signal) {
   return response;
 }
 
+export async function loadSampleRecording({ signal } = {}) {
+  const blob = await (await fetchSample(sampleClip, signal)).blob();
+  return makeSource("video", "InterviewVideo", "Finding the platform", {
+    blob, url: sampleClip, name: "station-interview.webm", duration: 12.588,
+    width: 640, height: 360, poster: samplePoster,
+  }, sampleClip + "#v1");
+}
+
 export async function loadSample({ signal } = {}) {
-  const [blob, captionFile] = await Promise.all([
-    fetchSample(sampleClip, signal).then(r => r.blob()),
+  const [video, captionFile] = await Promise.all([
+    loadSampleRecording({ signal }),
     fetchSample(sampleCaptions, signal).then(r => r.blob()),
   ]);
   signal?.throwIfAborted();
-  const video = makeSource("video", "InterviewVideo", "Finding the platform", {
-    blob, url: sampleClip, name: "station-interview.webm", duration: 12.588,
-    width: 640, height: 360, poster: samplePoster, captions: sampleCaptions,
-  }, sampleClip + "#v1");
+  video.value.captions = sampleCaptions;
   const transcript = transcriptSource(await captionFile.text(), "Station interview transcript", true, sampleCaptions + "#v1");
   Object.assign(transcript.value, {
     originalBlob: captionFile,

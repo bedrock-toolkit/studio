@@ -98,7 +98,7 @@ def main():
             page = browser.new_page(viewport={"width":390, "height":844})
             seen = []
             page.on("request", lambda r: seen.append(r.url))
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/")
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/board.html")
             page.locator("#app").wait_for()
             page.evaluate(read_check())
             page.on("dialog", lambda dialog: dialog.accept())

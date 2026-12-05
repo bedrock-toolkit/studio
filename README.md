@@ -2,9 +2,15 @@
 
 Bedrock is an experimental toolkit for making research methods reproducible and usable by researchers, applications and AI agents. Its first use case is multimodal interview analysis.
 
-## Research board
+## Machine workbench
 
-[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to try the fictional station interview. Open the interview folder to find its recording and captions. Different methods can use the same material. For example, split the captions into speaker turns, or take the sound from the video and trace its pitch.
+Drop the station recording onto **Prepare an interview**. Its two bricks take out the sound and transcribe the speech. The original stays in **My files**. Open the transcript in the **Output tray** to read it, drag it to an interview folder, or download the WebVTT file. Select **Keep the audio file** before the drop if you want the WAV as well. **Choose a file** gives you the same controls by touch or keyboard. [Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/)
+
+The machine can be reused on another recording. Switch machines to use a result from the tray as the next input. **Edit bricks** changes a machine. **Build a machine** in the machine picker starts a new chain with compatible bricks. Folders, machines and waiting results are stored in this browser. Download the files you want to take elsewhere. [Design and verification](docs/machine-workbench.md)
+
+## Freeform research board
+
+The [freeform board](https://bedrock-toolkit.github.io/studio/studio/board.html) opens existing boards and supports the earlier interview workflow. Open the interview folder to find its recording and captions. Different methods can use the same material. For example, split the captions into speaker turns, or take the sound from the video and trace its pitch.
 
 **Collected files** brings the interview’s originals and results back together. Open **Choose frames**, play the video and keep a still. A timed transcript or pitch trace from the same recording can take you to a moment worth another look. You choose which pictures to save.
 

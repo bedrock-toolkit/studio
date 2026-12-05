@@ -120,7 +120,7 @@ def main():
             page = browser.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/skills/")
             result = page.evaluate(GENERATE)
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
             download_from_studio(page, schema)
             browser.close()
         server.shutdown()

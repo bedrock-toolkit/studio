@@ -154,7 +154,7 @@ def main():
                     page.on("pageerror", lambda e: errors.append(str(e)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/studio/vocab/")
                     exercise(page)
-                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
                     check_workbench(page)
                     assert not errors, errors
                     page.close()

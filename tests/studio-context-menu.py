@@ -156,10 +156,10 @@ if __name__=="__main__":
             browser=pw.chromium.launch(executable_path=which("chromium"))
             p=browser.new_page(viewport={"width":1440,"height":920})
             errors=[];p.on("pageerror",lambda e: errors.append(str(e)))
-            exercise(p,f"http://127.0.0.1:{server.server_port}/studio/")
+            exercise(p,f"http://127.0.0.1:{server.server_port}/studio/board.html")
             phone=browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
             phone.on("pageerror",lambda e: errors.append(str(e)))
-            touch_actions(phone,f"http://127.0.0.1:{server.server_port}/studio/")
+            touch_actions(phone,f"http://127.0.0.1:{server.server_port}/studio/board.html")
             assert not errors,errors
             browser.close()
         server.shutdown()

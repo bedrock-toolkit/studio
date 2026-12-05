@@ -99,7 +99,7 @@ if __name__ == "__main__":
             for width, height in [(1440, 940), (390, 844)]:
                 touch = width == 390
                 page = browser.new_page(viewport={"width": width, "height": height}, has_touch=touch)
-                exercise(page, f"http://127.0.0.1:{server.server_port}/studio/", touch)
+                exercise(page, f"http://127.0.0.1:{server.server_port}/studio/board.html", touch)
                 page.close()
             browser.close()
         print("Passed. Empty folders, single files, multiple files, current and archived brick results.")

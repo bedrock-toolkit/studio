@@ -262,12 +262,12 @@ def main():
                 page = browser.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
                 exercise(page)
                 page.close()
                 page = browser.new_page(viewport={"width":390, "height":844})
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
                 scoped_runs(page)
                 assert not errors, errors
                 print(f"Chromium {browser.version}: verified review/rejection, unchanged results, "

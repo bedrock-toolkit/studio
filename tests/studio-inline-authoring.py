@@ -199,7 +199,7 @@ def main():
                 page.set_default_timeout(10000)
                 errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
-                exercise(page,f"http://127.0.0.1:{server.server_port}/studio/",touch)
+                exercise(page,f"http://127.0.0.1:{server.server_port}/studio/board.html",touch)
                 assert not errors,errors
                 page.close()
             browser.close()

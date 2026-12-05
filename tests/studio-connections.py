@@ -178,14 +178,14 @@ def main():
             page = browser.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/skills/")
             page.evaluate(GRAPH_CHECK)
-            page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
             exercise_board(page)
             drag = browser.new_page(viewport={"width":1440,"height":940})
-            drag.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            drag.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
             native_library_drop(drag)
             drag.close()
             mobile = browser.new_page(viewport={"width":390, "height":844}, is_mobile=True, has_touch=True)
-            mobile.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            mobile.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
             # The incoming material wire is on screen at the initial mobile zoom.
             cut=mobile.locator("#board-edges .flow-disconnect").first
             target=cut.locator("..").get_attribute("data-to")

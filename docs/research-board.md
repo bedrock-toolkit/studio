@@ -1,6 +1,6 @@
 # A canvas for interview research
 
-The fictional station interview opens with a video and captions. Try following the participant’s words back to the moment they describe. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
+The fictional station interview opens with a video and captions. Try following the participant’s words back to the moment they describe. [Open the research board](https://bedrock-toolkit.github.io/studio/studio/board.html)
 
 ## From a recording to a frame
 

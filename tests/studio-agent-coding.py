@@ -183,7 +183,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/studio/vocab/")
                 exercise(page)
                 if width == 390:
-                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+                    page.goto(f"http://127.0.0.1:{server.server_port}/studio/board.html")
                     exercise_board(page)
                 page.close()
             browser.close()

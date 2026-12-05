@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf9f3" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>Research board · Brickbox</title>
+    <meta
+      name="description"
+      content="Choose an interview, connect research bricks and inspect their results in your browser."
+    />
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./study.css" />
+    <link rel="stylesheet" href="./goal.css" />
+    <link rel="stylesheet" href="./views.css" />
+    <link rel="stylesheet" href="./findings.css" />
+    <link rel="stylesheet" href="./coding-ui.css" />
+    <link rel="stylesheet" href="./desk.css" />
+    <link rel="stylesheet" href="./board.css" />
+    <link rel="stylesheet" href="./board-objects.css" />
+    <link rel="stylesheet" href="./board-authoring.css" />
+    <link rel="stylesheet" href="./board-menu.css" />
+    <link rel="stylesheet" href="./board-flows.css" />
+    <link rel="stylesheet" href="./board-materials.css" />
+    <link rel="stylesheet" href="./frame-picker.css" />
+  </head>
+  <body>
+    <a class="skip" href="#board-viewport">Skip to canvas</a>
+    <svg class="symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="i-mark" viewBox="0 0 42 39">
+          <g fill="currentColor" stroke="none">
+            <path d="m2 15 10-5 10 5-10 5zM2 17l9 4.5v10L2 27zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m20 20 10-5 10 5-10 5zm0 2 9 4.5v10L20 32zm11 4.5 9-4.5v10l-9 4.5z" />
+            <path d="m12 5 10-5 10 5-10 5zm0 2 9 4.5v10L12 17zm11 4.5L32 7v10l-9 4.5z" />
+          </g>
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 14 8-14 8z" /></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24">
+          <rect x="5" y="5" width="14" height="14" rx="1" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 17H2zM12 9v5m0 2v1" /></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v6m0-10v1" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+        <symbol id="i-change" viewBox="0 0 24 24">
+          <path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4" />
+        </symbol>
+        <symbol id="i-recording" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="14" height="14" rx="2" />
+          <path d="m16 10 6-4v12l-6-4" />
+        </symbol>
+        <symbol id="i-transcribe" viewBox="0 0 24 24">
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+          <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8" />
+        </symbol>
+        <symbol id="i-turns" viewBox="0 0 24 24">
+          <path d="M3 3h13v9H8l-5 3V3zm6 12h7l5-3v9h-8l-4-3z" />
+        </symbol>
+        <symbol id="i-audio" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+        </symbol>
+        <symbol id="i-yin" viewBox="0 0 24 24">
+          <path d="M2 16c3 0 2-11 5-11s2 14 5 14 2-11 5-11 2 7 5 7m-5 5h5" />
+        </symbol>
+        <symbol id="i-pitch" viewBox="0 0 24 24">
+          <path d="M1 12h3l3-7 4 14 4-16 3 12 2-3h3" />
+        </symbol>
+        <symbol id="i-select-frames" viewBox="0 0 24 24">
+          <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5" />
+          <rect x="7" y="7" width="10" height="10" rx="1" />
+          <path d="m8 15 3-3 2 2 2-3 2 3" />
+        </symbol>
+        <symbol id="i-frames" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m4 18 6-6 3 3 3-5 4 6" />
+          <circle cx="7" cy="8" r="1" />
+        </symbol>
+        <symbol id="i-movement" viewBox="0 0 24 24">
+          <circle cx="12" cy="5" r="2" />
+          <path d="M5 10l5-2 4 3 5-1m-8 0-2 6-5 5m6-6 4 1 4 5" />
+        </symbol>
+        <symbol id="i-questions" viewBox="0 0 24 24">
+          <path d="M3 3h18v14h-9l-6 4v-4H3zM10 8a2 2 0 1 1 3 2c-1 .6-1 1-1 2m0 2v.1" />
+        </symbol>
+        <symbol id="i-quotes" viewBox="0 0 24 24">
+          <path d="M3 6h7v7l-4 5H3l3-5H3zm11 0h7v7l-4 5h-3l3-5h-3z" />
+        </symbol>
+        <symbol id="i-text" viewBox="0 0 24 24">
+          <path d="M5 2h10l4 4v16H5zM14 2v5h5M8 11h8m-8 4h6" />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M2 5c4-1 7-1 10 1 3-2 6-2 10-1v14c-4-1-7-1-10 1-3-2-6-2-10-1zm10 1v14" />
+        </symbol>
+        <symbol id="i-build" viewBox="0 0 24 24">
+          <path d="M3 9h18v11H3zM6 9V5h4v4m4 0V5h4v4" />
+        </symbol>
+        <symbol id="i-findings" viewBox="0 0 24 24">
+          <path d="M3 3v18h18M7 16v-4m5 4V8m5 8V5" />
+        </symbol>
+        <symbol id="i-review" viewBox="0 0 24 24">
+          <path d="M3 3h16v13H9l-5 4v-4H3zM7 8h7m-7 4h3m8 7 3 3" />
+        </symbol>
+        <symbol id="i-export" viewBox="0 0 24 24">
+          <path d="M4 13v7h16v-7m-8 2V3m-4 4 4-4 4 4" />
+        </symbol>
+        <symbol id="i-code" viewBox="0 0 24 24">
+          <path d="m3 12 9-9h8v8l-9 10z" />
+          <circle cx="16" cy="7" r="1" />
+        </symbol>
+        <symbol id="i-propose-codes" viewBox="0 0 24 24">
+          <path d="m3 12 9-9h8v8l-9 10zM7 14l4-4m-1 7 6-6" />
+          <circle cx="16" cy="7" r="1" />
+        </symbol>
+        <symbol id="i-review-codes" viewBox="0 0 24 24">
+          <path d="m3 12 9-9h8v8l-9 10zM7 13l2 2 4-5" />
+          <circle cx="16" cy="7" r="1" />
+        </symbol>
+        <symbol id="i-code-passages" viewBox="0 0 24 24"><use href="#i-code" /></symbol>
+        <symbol id="i-export-csv" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M10 9v11" />
+        </symbol>
+        <symbol id="i-export-jsonld" viewBox="0 0 24 24">
+          <circle cx="6" cy="12" r="3" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="19" r="3" />
+          <path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" />
+        </symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <path d="m2 8 10-5 10 5-10 5zm0 5 10 5 10-5m-20 5 10 5 10-5" />
+        </symbol>
+        <symbol id="i-inspect" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="6" />
+          <path d="m15 15 6 6" />
+        </symbol>
+        <symbol id="i-label-speakers" viewBox="0 0 24 24">
+          <circle cx="8" cy="8" r="3" />
+          <path d="M2 19a6 6 0 0 1 12 0m3-12h5m-5 4h5m-5 4h3" />
+        </symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24">
+          <path d="M4 3v18m6-18v18m6-18v18m5-16H2m19 6H2m19 6H2" />
+        </symbol>
+        <symbol id="wb-pointer" viewBox="0 0 24 24"><path d="m4 3 6 18 2.8-7 7.2-2.7Z" /></symbol>
+        <symbol id="wb-hand" viewBox="0 0 24 24">
+          <path
+            d="M7 12V6.8a1.4 1.4 0 0 1 2.8 0v4.7-7.1a1.4 1.4 0 0 1 2.8 0v6.8-5.7a1.4 1.4 0 0 1 2.8 0v5.9-3.6a1.4 1.4 0 0 1 2.8 0v6.1c0 4.4-2.6 7.2-6.2 7.2-2.7 0-4.1-1.6-5.5-3.5l-3.3-4.2a1.4 1.4 0 0 1 2.1-1.8l1.7 1.6z"
+          />
+        </symbol>
+        <symbol id="wb-library" viewBox="0 0 24 24">
+          <path d="m2 9 3.5-3h15L17 9H2v11h15V9m0 11 3.5-3V6" />
+          <path d="M6 6V3.5h4V6m3 0V3.5h4V6M7 14.5h5m-2.5-2.5v5" />
+        </symbol>
+        <symbol id="wb-folder" viewBox="0 0 24 24">
+          <path d="M2 7V5a1 1 0 0 1 1-1h5l2 2h10a1 1 0 0 1 1 1v2m-19 0h19l-2.5 10H3.5z" />
+        </symbol>
+        <symbol id="wb-note" viewBox="0 0 24 24">
+          <path d="M4 3.5h16v11L14 21H4zM14 21v-6.5h6" />
+        </symbol>
+        <symbol id="wb-letter" viewBox="0 0 24 24"><path d="M3 7V4h18v3M12 4v16m-4 0h8" /></symbol>
+        <symbol id="wb-heading" viewBox="0 0 24 24">
+          <path d="M3 5v14m10-14v14M3 12h10m3-2 2-1v9m-2 0h5" />
+        </symbol>
+        <symbol id="wb-frame" viewBox="0 0 24 24">
+          <path d="M6 2v20M18 2v20M2 6h20M2 18h20" />
+        </symbol>
+        <symbol id="wb-fit" viewBox="0 0 24 24">
+          <path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5" />
+        </symbol>
+        <symbol id="wb-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+        <symbol id="wb-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="wb-file" viewBox="0 0 24 24">
+          <path d="M4 7V4h5l2 3h8v3M4 9h17l-2.4 10H4z" />
+        </symbol>
+        <symbol id="wb-local" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="13" rx="1.7" />
+          <path d="M8 21h8m-4-4v4m-4-11 2.5 2.5L16 8" />
+        </symbol>
+      </defs>
+    </svg>
+    <main id="whiteboard" aria-label="Brickbox research board">
+      <h1 class="board-sr">Brickbox Studio</h1>
+      <div id="boot" role="status">Opening your board…</div>
+      <noscript><p class="board-nojs">Turn on JavaScript to open the research board.</p></noscript>
+      <div id="app" hidden>
+        <div class="board-top">
+          <header class="board-file-pill wb-island">
+            <a class="board-brand" href="./" aria-label="Machine workbench" title="Machine workbench"
+              ><svg aria-hidden="true" focusable="false"><use href="#i-mark" /></svg
+              ><span>Machines</span></a
+            >
+            <span class="wb-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              id="board-file"
+              aria-labelledby="board-name board-file-purpose"
+              aria-haspopup="dialog"
+            >
+              <span id="board-name">Research board</span
+              ><span class="board-sr" id="board-file-purpose">Board file menu</span
+              ><svg aria-hidden="true" focusable="false"><use href="#wb-chevron" /></svg>
+            </button>
+          </header>
+          <div class="board-storage-pill wb-island">
+            <span
+              class="board-save"
+              tabindex="0"
+              role="group"
+              aria-label="Local save status"
+              aria-describedby="board-local-status"
+              ><svg aria-hidden="true" focusable="false"><use href="#wb-local" /></svg
+              ><span id="board-local-status" role="status">Opening…</span></span
+            >
+          </div>
+        </div>
+        <nav id="board-tools" class="wb-island" aria-label="Board tools">
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="select"
+            aria-label="Select"
+            data-tip="Select"
+            aria-pressed="true"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-pointer" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="method"
+            aria-label="Add a brick"
+            data-tip="Add a brick"
+            aria-controls="board-library"
+            aria-expanded="false"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-library" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="folder"
+            aria-label="Add folder"
+            data-tip="Add folder"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-folder" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="note"
+            aria-label="Add sticky note"
+            data-tip="Add sticky note"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-note" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="text"
+            aria-label="Add text"
+            data-tip="Add text"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-letter" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="image"
+            aria-label="Add image"
+            data-tip="Add image"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#i-frames" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="section"
+            aria-label="Add section"
+            data-tip="Add section"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-frame" /></svg>
+          </button>
+        </nav>
+        <section id="board-library" class="wb-island" aria-label="Brick library" hidden></section>
+        <section id="board-viewport" tabindex="0" aria-label="Research canvas">
+          <div id="board-world">
+            <svg id="board-edges" aria-label="Brick connections"></svg>
+            <div id="board-items"></div>
+          </div>
+        </section>
+        <div
+          id="board-actions"
+          class="wb-island"
+          role="group"
+          aria-label="Selected object actions"
+          hidden
+        ></div>
+        <div id="status" role="status" aria-atomic="true"></div>
+        <div id="board-nav" class="wb-island" role="group" aria-label="Canvas navigation">
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="pan"
+            aria-label="Pan board"
+            data-tip="Pan board"
+            aria-pressed="false"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-hand" /></svg>
+          </button>
+          <span class="wb-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-zoom-out"
+            data-tip="Zoom out"
+            aria-label="Zoom out"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-minus" /></svg>
+          </button>
+          <output id="board-zoom-label" aria-label="Zoom level">100%</output>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-zoom-in"
+            data-tip="Zoom in"
+            aria-label="Zoom in"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#i-plus" /></svg>
+          </button>
+          <span class="wb-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-fit"
+            data-tip="Fit board"
+            aria-label="Fit board"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-fit" /></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+    <div hidden inert>
+      <section class="results" id="results" aria-labelledby="results-title" tabindex="-1">
+        <header>
+          <h2 id="results-title">Brick results</h2>
+          <span id="result-count"></span>
+        </header>
+        <div id="output"></div>
+      </section>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button class="icon-button" aria-label="Close dialog" type="button" id="close">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div id="dialog-body"></div>
+    </dialog>
+    <script type="module" src="./studio.js"></script>
+  </body>
+</html>
