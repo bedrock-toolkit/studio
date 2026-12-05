@@ -555,24 +555,11 @@ blockquote {
   overflow: hidden;
   padding: clamp(0.8rem, 1.4vw, 1.4rem);
 }
-.flow-board figcaption,
 .handoffs figcaption,
 .specimen figcaption {
   font: 650 0.82rem/1.3 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-.flow-board figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border-bottom: 1px solid #b7bcac;
-  padding-bottom: 0.65rem;
-}
-.flow-board figcaption span {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
 }
 #workflow {
   display: block;
@@ -627,6 +614,10 @@ blockquote {
   font: 700 15px var(--display);
   letter-spacing: -0.025em;
 }
+.brick text.tool-name {
+  font: 500 14px "DM Sans", sans-serif;
+  letter-spacing: 0;
+}
 .brick.source {
   --plastic: #e2e1f7;
 }
@@ -669,37 +660,6 @@ blockquote {
   transform: scaleX(0);
   transform-box: fill-box;
   transform-origin: left center;
-}
-.flow-board figcaption {
-  align-items: center;
-}
-.flow-board figcaption span {
-  margin-left: auto;
-}
-.motion-control {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  margin-block: -0.6rem;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink);
-}
-.motion-control:hover {
-  background: #dce0d4;
-}
-.motion-control svg {
-  fill: currentColor;
-}
-.motion-control .play-icon,
-.motion-control.paused .pause-icon {
-  display: none;
-}
-.motion-control.paused .play-icon {
-  display: inline;
 }
 .problem {
   border-block: 1px solid var(--line);
@@ -934,10 +894,6 @@ blockquote {
 @media (max-width: 700px) {
   .flow-board {
     padding: 0.75rem 0.45rem;
-  }
-  .flow-board figcaption {
-    margin-inline: 0.35rem;
-    font-size: 0.76rem;
   }
   .solution,
   .guide-grid {

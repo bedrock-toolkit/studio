@@ -1,6 +1,5 @@
 // All tracks share one clock so a method's outgoing signal follows its fill.
 const board = document.querySelector(".flow-board");
-const control = board.querySelector(".motion-control");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const cycle = 15000;
 const methodsStart = 5000;
@@ -67,7 +66,6 @@ track(board.querySelector(".output .face"), [
 let inView = false;
 let paused = false;
 function updatePlayback() {
-  control.hidden = reducedMotion.matches;
   const running = inView && !document.hidden && !paused && !reducedMotion.matches;
   for (const animation of animations) {
     if (running) animation.play();
@@ -76,13 +74,11 @@ function updatePlayback() {
   }
 }
 
-control.addEventListener("click", () => {
-  paused = !paused;
-  const label = paused ? "Resume animation" : "Pause animation";
-  control.setAttribute("aria-label", label);
-  control.title = label;
-  control.classList.toggle("paused", paused);
-  updatePlayback();
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && inView) {
+    paused = true;
+    updatePlayback();
+  }
 });
 new IntersectionObserver(([entry]) => {
   inView = entry.isIntersecting;

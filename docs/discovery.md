@@ -6,9 +6,23 @@
 
 The problem section follows a study across planning, recording and analysis. The landing page introduces bricks as tools people could try alone, combine and reuse. Comparing two transcripts against the same clip makes “best” specific to a recording and its language. Side-by-side transcription is a proposal. Visitors can already try two connected bricks on a written sample in the browser.
 
-The hero arranges five front-facing method bricks in a straight stack. “Interview analysis” names the whole structure beneath it. The video feeds each brick on the left and results return on the right, so the stack can show a composition without implying five sequential operations. The input and transcription brick use generic labels and icons. The board labels this as a concept animation. A fifteen-second loop shows each method filling and sending its output when ready. Transcription takes longest in this illustration. The timings are illustrative. The same paths, directions and labels remain available without motion.
+The hero arranges five front-facing method bricks in a straight stack. “Interview analysis” names the whole structure beneath it. The video feeds each brick on the left and results return on the right, so the stack can show a composition without implying five sequential operations. Each brick names an existing tool beneath its job. “Interview analysis example” identifies the proposed combination. The diagram respects reduced motion and can be stopped with Escape. A fifteen-second loop shows each method filling and sending its output when ready. Transcription takes longest in this illustration. The timings are illustrative. The same paths, directions and labels remain available without motion.
 
 The technical field guide starts with the working speaker-turn method and follows its output into quote review. It shows a connection that would require more data, explains that a composition is itself a brick, and sketches coding, constant comparison and memo-writing as a possible starter for qualitative interviews in a grounded-theory study. It uses public-safe examples, a link to the public browser code and links to the relevant W3C specifications. The site uses locally hosted Bricolage Grotesque and DM Sans. [Field guide](../site/field-guide/) · [Display font license](../site/assets/display-license.txt) · [Body font license](../site/assets/body-license.txt)
+
+## Tool examples in the diagram
+
+These are possible connections. The browser kit processes bundled text locally. The product names describe specific jobs and do not imply endorsements or a popularity ranking.
+
+| Job | Example |
+| --- | --- |
+| Record the interview | [Microsoft Teams meeting recording](https://support.microsoft.com/en-us/teams/meetings/start-stop-and-find-meeting-recordings-in-microsoft-teams) |
+| Transcribe speech | [Whisper by OpenAI](https://github.com/openai/whisper) |
+| Trace pitch for intonation | [Praat pitch analysis](https://praat.org/manual/how_to_choose_a_pitch_analysis_method.html) |
+| Extract still frames | [FFmpeg](https://ffmpeg.org/ffmpeg.html) |
+| Track body movement | [Google MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker) |
+| Find question wording for human review using custom phrase patterns | [spaCy rule-based matching](https://spacy.io/usage/rule-based-matching) |
+| Review time-linked notes alongside audio or video | [ELAN](https://www.mpi.nl/tools/elan/docs/manual/Pref_Introduction.html) |
 
 ## What works today
 
