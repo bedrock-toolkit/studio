@@ -1,0 +1,118 @@
+// The shelf opens at the edge of the board so a brick can be dragged to a specific flow.
+import { catalog } from "./engine.js";
+
+const utilities = {
+  goal: "Research goal",
+  findings: "Study findings",
+  results: "Compare results",
+  study: "Study book",
+};
+const familyNames = {
+  transcript: "Transcript",
+  sound: "Sound",
+  video: "Video",
+  review: "Review and coding",
+  export: "Export",
+};
+const el = (tag, cls, label) => {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = label || "";
+  return node;
+};
+export function createLibrary(host, { choose, drag }) {
+  let anchor = null;
+  function close() {
+    host.hidden = true;
+    host.classList.remove("placing-brick");
+    anchor?.setAttribute("aria-expanded", "false");
+  }
+  function open(origin, { interview, from } = {}) {
+    anchor = origin;
+    origin?.setAttribute("aria-expanded", "true");
+    const header = el("div", "board-library-head");
+    const title = el("h2", "", "Add a brick");
+    const dismiss = el("button", "plain", "×");
+    dismiss.type = "button";
+    dismiss.setAttribute("aria-label", "Close brick library");
+    dismiss.onclick = () => {
+      close();
+      anchor?.focus();
+    };
+    header.append(title, dismiss);
+    const search = el("input", "board-search");
+    search.type = "search";
+    search.placeholder = "Find a brick";
+    search.setAttribute("aria-label", "Find a brick");
+    const list = el("div", "board-library-list");
+    const methods = catalog.filter((m) => !from || interview?.kit.compatible(m.id, from));
+    const groups = new Map();
+    for (const m of methods) {
+      const name = familyNames[m.family] || m.family;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push({ id: m.id, name: m.label, detail: m.tool, group: m.family });
+    }
+    if (!from)
+      groups.set(
+        "Study tools",
+        Object.entries(utilities).map(([utility, name]) => ({
+          id: "utility/" + utility,
+          name,
+          detail: "",
+          group: "study",
+        })),
+      );
+    function draw() {
+      list.replaceChildren();
+      const query = search.value.toLowerCase().trim();
+      for (const [family, items] of groups) {
+        const matches = items.filter((m) =>
+          [m.name, m.detail, family].join(" ").toLowerCase().includes(query),
+        );
+        if (!matches.length) continue;
+        const group = el("section", "board-pick-group");
+        group.append(el("h3", "", family));
+        for (const m of matches) {
+          const b = el("button", "board-pick");
+          b.type = "button";
+          b.draggable = true;
+          b.dataset.skill = m.id;
+          b.dataset.family = m.group;
+          const copy = el("span", "");
+          copy.append(el("strong", "", m.name));
+          if (m.detail) copy.append(el("small", "", m.detail));
+          const plus = el("span", "pick-plus", "+");
+          plus.setAttribute("aria-hidden", "true");
+          b.append(copy, plus);
+          b.onclick = () => {
+            close();
+            choose(m.id, { interview, from });
+          };
+          b.ondragstart = (e) => {
+            drag(e, m.id, { interview, from });
+            requestAnimationFrame(() => host.classList.add("placing-brick"));
+          };
+          b.ondragend = () => host.classList.remove("placing-brick");
+          group.append(b);
+        }
+        list.append(group);
+      }
+      if (!list.children.length) list.append(el("p", "muted", "No matching bricks."));
+    }
+    search.oninput = draw;
+    draw();
+    host.replaceChildren(header, search, list);
+    host.hidden = false;
+    search.focus({ preventScroll: true });
+  }
+  host.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      close();
+      anchor?.focus();
+    }
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!host.hidden && !host.contains(e.target) && !anchor?.contains(e.target)) close();
+  });
+  return { open, close };
+}

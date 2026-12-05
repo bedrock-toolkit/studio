@@ -10,6 +10,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
+from board_controls import open_utility
+
 
 class StaticSite(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -19,13 +21,13 @@ class StaticSite(SimpleHTTPRequestHandler):
 def exercise(page, folder):
     goal = page.locator("studio-goal-editor")
     draft = goal.get_by_label("Research question draft")
-    statuses = page.locator("#flow .node-status")
+    statuses = page.locator("#board-items [data-kind=method] .flow-state")
     page.locator("#app").wait_for()
     original_steps = statuses.all_text_contents()
 
     def save(name):
         page.keyboard.press("Escape")
-        page.locator("#open-study").click()
+        open_utility(page, "study")
         with page.expect_download() as downloaded:
             page.locator("#study-panel").get_by_role("button", name="Export study ZIP", exact=True).click()
         dest = folder / name
@@ -40,7 +42,7 @@ def exercise(page, folder):
         picker.value.set_files({"name":"goal-reply.json", "mimeType":"application/json",
                                 "buffer":json.dumps(payload).encode()})
 
-    page.locator("#open-goal").click()
+    open_utility(page, "goal")
     draft.fill("How do travellers find their train?")
     goal.get_by_role("button", name="Approve goal").click()
     expect(goal.get_by_text("Approved · Version 1")).to_be_visible()
@@ -56,20 +58,20 @@ def exercise(page, folder):
     assert before["goal"]["versions"][0]["text"] == "How do travellers find their train?"
     request = before["goal"]["request"]
     assert request and request["id"] in text
-    expect(page.locator("#local-status")).to_have_attribute("data-state", "saved")
+    expect(page.locator("#board-local-status")).to_have_attribute("data-state", "saved")
     page.reload()
-    page.locator("#open-goal").click()
+    open_utility(page, "goal")
     expect(draft).to_have_value(request["draft"])
     expect(goal.get_by_text("Approved · Version 1")).to_be_visible()
     page.keyboard.press("Escape")
-    page.locator("#open-study").click()
+    open_utility(page, "study")
     page.once("dialog", lambda prompt: prompt.accept())
     with page.expect_file_chooser() as open_picker:
         page.get_by_role("button", name="Import study ZIP", exact=True).click()
     open_picker.value.set_files(archive)
     expect(page.get_by_text("Study opened.", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    page.locator("#open-goal").click()
+    open_utility(page, "goal")
     expect(draft).to_have_value(request["draft"])
     goal.get_by_text("Get writing help", exact=True).click()
     reply = {"kind":"brickbox.goal.reply/v1", "author":"Fixture assistant",

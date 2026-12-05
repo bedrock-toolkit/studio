@@ -2,13 +2,13 @@
 
 Bedrock is an experimental toolkit for making research methods reproducible and usable by researchers, applications and AI agents. Its first use case is multimodal interview analysis.
 
-## Researcher workspace
+## Research board
 
-[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to build an interview kit, review its results and code passages in the browser. Choose **Run kit** to try the fictional station interview. Open **Review interview** to play the recording alongside its captions. Keep a note and follow it back to its source from **Study findings**.
+[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to try the fictional station interview. Each interview has a folder and a flow on the same canvas. Choose **Run kit**, then click a brick’s name to inspect its result. Click **Review interview** to play the recording alongside its captions.
 
-The workbench saves interviews, results and connections in this browser. In **Study book**, add interview material, copy an existing kit or export a study ZIP to move it to another device. Recordings, transcripts and later analyses stay separate. Open **Available layers** to inspect a result or start another branch from the original material.
+Use the left toolbar to add methods, interview folders, stickies, text, titles, images and sections. **Fit board** shows every flow. The board saves on this device. Open the board name and choose **Study details and backups** to transfer a study ZIP.
 
-[Current workbench and verification](docs/layer-workbench.md) · [Reading a study outside Studio](docs/portable-layers.md) · [Earlier multi-interview experiment](docs/study-workbench.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
+[Whiteboard design and verification](docs/research-board.md) · [Reading a study outside Studio](docs/portable-layers.md) · [Earlier workbench experiment](docs/layer-workbench.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
 
 [Project direction and status](https://github.com/bedrock-toolkit/project) · [First executable skill](https://github.com/bedrock-toolkit/skills) · [Shared principles](https://github.com/bedrock-toolkit/skills/blob/main/docs/principles.md) · [Experiments](https://github.com/bedrock-toolkit/skills/blob/main/docs/experiments.md)
 

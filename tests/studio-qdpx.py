@@ -13,6 +13,8 @@ from zipfile import ZipFile
 from lxml import etree
 from playwright.sync_api import sync_playwright
 
+from board_controls import add_method, open_utility
+
 
 class StaticSite(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -89,14 +91,13 @@ def verify(binary, schema, coded):
 
 
 def download_from_studio(page, schema):
-    page.locator('#bricks [data-skill="code-passages"]').click()
-    dialog = page.locator("dialog[open]")
-    dialog.get_by_role("button", name="Add to workbench", exact=True).click()
+    add_method(page, "code-passages", "turns")
+    dialog = page.locator("#dialog")
     page.locator("#run").click()
     dialog.get_by_role("button", name="Use whole turn").click()
     dialog.get_by_label("Code label", exact=True).fill("Timing")
     dialog.get_by_role("button", name="Finish coding").click()
-    page.locator("#open-results").click()
+    open_utility(page, "results")
     page.locator("#output").get_by_text("Export files", exact=True).click()
     with page.expect_download() as downloaded:
         page.get_by_role("button", name="Export REFI-QDA Project (.qdpx)", exact=True).click()

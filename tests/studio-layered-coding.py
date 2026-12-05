@@ -8,6 +8,8 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
+from board_controls import add_method, method_items
+
 
 class Site(SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -120,9 +122,10 @@ def exercise(page):
 
 def check_workbench(page):
     modal = page.locator("#dialog")
-    for skill in ["yin", "label-speakers", "code-passages"]:
-        page.locator(f'#bricks button[data-skill="{skill}"]').click()
-        modal.get_by_role("button", name="Add to workbench", exact=True).click()
+    add_method(page, "audio", "folder")
+    add_method(page, "yin", "audio")
+    add_method(page, "label-speakers", "turns")
+    add_method(page, "code-passages", "turns")
     page.locator("#run").click()
     if modal.get_by_role("button", name="Load and run", exact=True).is_visible():
         modal.get_by_role("button", name="Load and run", exact=True).click()
@@ -135,7 +138,7 @@ def check_workbench(page):
     modal.get_by_role("button", name="Use whole turn", exact=True).click()
     modal.get_by_label("Code label", exact=True).fill("Finding a platform")
     modal.get_by_role("button", name="Finish coding", exact=True).click()
-    page.locator('.brick-line[data-skill-id="code-passages"] .node-status', has_text="Done").wait_for()
+    method_items(page, "code-passages").locator(".flow-state", has_text="Done").wait_for()
 
 
 def main():

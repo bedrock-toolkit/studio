@@ -6,7 +6,9 @@ from pathlib import Path
 from shutil import which
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
+
+from board_controls import choose_from_library, open_item
 
 
 class StaticSite(SimpleHTTPRequestHandler):
@@ -70,76 +72,99 @@ GRAPH_CHECK = """async () => {
 
 
 def exercise_board(page):
-    page.locator("#app").wait_for(state="visible", timeout=15000)
-    flow = page.locator("#flow")
-    shelf = page.locator("#bricks")
-    def drag(origin, target, offset=None):
-        # Start dragging before scrolling to a distant target. The shelf can be
-        # taller than the viewport and Playwright's one-hop drag can miss it.
-        origin.scroll_into_view_if_needed()
-        box = origin.bounding_box()
-        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x + 10, y, steps=4)
-        target.scroll_into_view_if_needed()
-        box = target.bounding_box()
-        dx, dy = offset or (box["width"] / 2, box["height"] / 2)
-        x, y = box["x"] + dx, box["y"] + dy
-        page.mouse.move(x, y, steps=5)
-        page.mouse.move(x + 1, y)
-        page.mouse.up()
-    def ids():
-        return set(flow.locator(".brick-line").evaluate_all("rows => rows.map(row => row.dataset.node)"))
-    def new_brick(before):
-        added = ids() - before
-        assert len(added) == 1
-        return flow.locator('[data-node="' + added.pop() + '"]')
-    before = ids()
-    initial = len(before)
-    drag(shelf.locator('[data-skill="turns"]'), page.locator(".source-row"))
-    assert flow.locator(".brick-line").count() == initial + 1
-    split_row = new_brick(before)
-    split = split_row.locator(".block")
-    split_id = split_row.get_attribute("data-node")
-    before = ids()
-    drag(shelf.locator('[data-skill="questions"]'), split)
-    assert flow.locator(".brick-line").count() == initial + 2
-    wire = page.locator('.wire-disconnect[data-wire="' + new_brick(before).get_attribute("data-node") + '"]')
-    wire.wait_for()
-    assert "Split speaker turns" in wire.get_attribute("aria-label")
+    page.set_default_timeout(10000)
+    page.locator("#app").wait_for()
+    cards=page.locator("#board-items .board-item")
+    folders=cards.locator("xpath=self::*[@data-kind='folder']")
+    first=folders.first
+    expect(first).to_be_visible()
+    original=first.get_attribute("data-interview")
+    def edge(key):
+        return page.locator(f'#board-edges .flow-edge[data-to="{key}"]')
+    source=page.locator(f'.board-item[data-interview="{original}"][data-skill="turns"]')
+    questions=page.locator(f'.board-item[data-interview="{original}"][data-skill="questions"]')
+    qkey=questions.get_attribute("data-key")
+    skey=source.get_attribute("data-key")
+    expect(edge(qkey)).to_have_attribute("data-from",skey)
+    # Detach a real edge with the keyboard. Both endpoint bricks stay on the canvas.
+    handle=edge(qkey).get_by_role("button")
+    handle.press("Enter")
+    expect(edge(qkey)).to_have_count(0)
+    expect(questions).to_be_attached()
+    source.locator('[data-flow-port="output"]').press("Enter")
+    questions.locator('[data-flow-port="input"]').press("Enter")
+    expect(edge(qkey)).to_have_attribute("data-from",skey)
 
-    # Directly dropping onto an incompatible input must leave the graph alone.
-    drag(shelf.locator('[data-skill="pitch"]'), page.locator(".source-row"))
-    assert flow.locator(".brick-line").count() == initial + 2
+    # Adding without a wire and connecting after placement is a separate path.
+    page.keyboard.press("Escape")
+    choose_from_library(page,"quotes")
+    d=page.locator("#dialog[open]")
+    d.get_by_label("Input material").select_option("")
+    d.get_by_role("button",name="Add brick",exact=True).click()
+    quote=page.locator(f'.board-item[data-interview="{original}"][data-skill="quotes"]').last
+    key=quote.get_attribute("data-key")
+    expect(edge(key)).to_have_count(0)
+    quote.locator('[data-flow-port="input"]').press("Enter")
+    d.get_by_label("Input material").select_option(skey.rsplit(":",1)[1])
+    d.get_by_role("button",name="Connect",exact=True).click()
+    expect(edge(key)).to_have_attribute("data-from",skey)
 
-    # Place a brick on blank paper, then use its dialog entirely by keyboard.
-    before = ids()
-    drag(shelf.locator('[data-skill="questions"]'), page.locator(".loose-drop"))
-    assert flow.locator(".brick-line").count() == initial + 3
-    loose = new_brick(before)
-    connector = loose.get_by_role("button", name="Connect input", exact=True)
-    connector.press("Enter")
-    dialog = page.locator("dialog[open]")
-    dialog.get_by_label("Use material from").select_option(split_id)
-    dialog.get_by_role("button", name="Connect input", exact=True).press("Enter")
-    wire = page.locator('.wire-disconnect[data-wire="' + loose.get_attribute("data-node") + '"]')
-    wire.wait_for()
-    assert "Split speaker turns" in wire.get_attribute("aria-label")
-    wire.hover()
-    assert wire.locator("span").evaluate("face => getComputedStyle(face).opacity") == "1"
-    assert wire.bounding_box()["width"] >= 44 and wire.bounding_box()["height"] >= 44
-    wire.press("Enter")
-    connector.wait_for()
-    assert flow.locator(".brick-line").count() == initial + 3
-    assert wire.count() == 0
+    # Create four additional interviews with independent, functioning method trees.
+    for index in range(2,6):
+        page.locator('[data-board-tool="folder"]').click()
+        d.get_by_label("Folder name").fill("Interview "+str(index))
+        d.get_by_label("Starting flow").select_option(label="Copy flow from Station interview")
+        d.get_by_role("button",name="Add folder").click()
+        folder=folders.filter(has_text="Interview "+str(index)).first
+        open_item(folder)
+        page.locator(".material-folder input[type=file]").set_input_files({
+          "name":f"Interview-{index}.txt","mimeType":"text/plain","buffer":f"Researcher: What happened on trip {index}?".encode()})
+        expect(page.locator(".material-list")).to_contain_text(f"Interview-{index}.txt")
+        page.keyboard.press("Escape")
+    expect(folders).to_have_count(5)
+    ids=folders.evaluate_all("els=>els.map(e=>e.dataset.interview)")
+    assert len(set(ids))==5 and ids[0]==original
+    for i in ids:
+        split=page.locator(f'.board-item[data-interview="{i}"][data-skill="turns"]')
+        q=page.locator(f'.board-item[data-interview="{i}"][data-skill="questions"]')
+        expect(edge(q.get_attribute("data-key"))).to_have_attribute("data-from",split.get_attribute("data-key"))
+        expect(edge(split.get_attribute("data-key"))).to_have_attribute("data-from","folder:"+i)
 
-    # A non-drag shelf path must offer the same disconnected placement.
-    before = ids()
-    shelf.locator('[data-skill="quotes"]').press("Enter")
-    dialog.get_by_role("button", name="Add without an input", exact=True).press("Enter")
-    assert flow.locator(".brick-line").count() == initial + 4
-    assert new_brick(before).get_by_role("button", name="Connect input", exact=True).is_visible()
+    # A port on another interview must not silently change its input.
+    unrelated=page.locator(f'.board-item[data-interview="{ids[-1]}"][data-skill="questions"]')
+    old=edge(unrelated.get_attribute("data-key")).get_attribute("data-from")
+    source.locator('[data-flow-port="output"]').press("Enter")
+    unrelated.locator('[data-flow-port="input"]').press("Enter")
+    expect(page.locator("#status")).to_contain_text("same interview")
+    expect(edge(unrelated.get_attribute("data-key"))).to_have_attribute("data-from",old)
+    page.keyboard.press("Escape")
+    expect(page.locator("#board-local-status")).to_have_attribute("data-state","saved")
+    page.reload()
+    expect(folders).to_have_count(5)
+    expect(edge(qkey)).to_have_attribute("data-from",skey)
+    expect(edge(key)).to_have_attribute("data-from",skey)
+
+
+def native_library_drop(page):
+    page.get_by_role("button", name="Add a brick", exact=True).click()
+    library=page.locator("#board-library")
+    library.get_by_role("searchbox").fill("still frames")
+    origin=library.locator('[data-skill="frames"]').bounding_box()
+    folder=page.locator('.board-item[data-kind="folder"]').first
+    target=folder.bounding_box()
+    x,y=origin["x"]+origin["width"]/2,origin["y"]+origin["height"]/2
+    tx,ty=target["x"]+target["width"]/2,target["y"]+target["height"]/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+16,y+4,steps=4)
+    page.wait_for_function("([x,y])=>!!document.elementFromPoint(x,y)?.closest('[data-kind=folder]')",arg=[tx,ty])
+    page.mouse.move(tx,ty,steps=12)
+    page.mouse.move(tx+1,ty)
+    page.mouse.up()
+    frames=page.locator('.board-item[data-skill="frames"]')
+    expect(frames).to_have_count(1)
+    key=frames.get_attribute("data-key")
+    expect(page.locator(f'#board-edges .flow-edge[data-to="{key}"]')).to_have_attribute("data-from",folder.get_attribute("data-key"))
 
 
 def main():
@@ -154,17 +179,21 @@ def main():
             page.evaluate(GRAPH_CHECK)
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
             exercise_board(page)
+            drag = browser.new_page(viewport={"width":1440,"height":940})
+            drag.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            native_library_drop(drag)
+            drag.close()
             mobile = browser.new_page(viewport={"width":390, "height":844}, is_mobile=True, has_touch=True)
             mobile.goto(f"http://127.0.0.1:{server.server_port}/studio/")
-            cut = mobile.locator(".wire-disconnect").first
-            cut.wait_for()
-            target = cut.get_attribute("data-wire")
-            assert cut.locator("span").evaluate("face => getComputedStyle(face).opacity") == "1"
+            # The incoming material wire is on screen at the initial mobile zoom.
+            cut=mobile.locator("#board-edges .flow-disconnect").first
+            target=cut.locator("..").get_attribute("data-to")
             cut.tap()
-            assert mobile.locator('[data-node="' + target + '"] .brick-connect').is_visible()
+            expect(mobile.locator(f'#board-edges [data-to="{target}"]')).to_have_count(0)
+            expect(mobile.locator(f'.board-item[data-key="{target}"]')).to_be_attached()
             browser.close()
         server.shutdown()
-    print("Passed deferred connections, cycle rejection, ordering, invalidation and artifact checks; native drag, keyboard reconnection and touch wire controls.")
+    print("Passed graph validation, deferred connections, five independent interview trees, restored wires and mobile touch removal.")
 
 
 if __name__ == "__main__":

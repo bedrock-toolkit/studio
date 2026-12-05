@@ -1,0 +1,191 @@
+"""Use the folder picker and drop zone to add real media, captions, text, an image and a document."""
+import base64
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+from pathlib import Path
+from shutil import which
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Thread
+import wave
+from zipfile import ZipFile
+
+from playwright.sync_api import sync_playwright
+
+
+class StaticSite(SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+SETUP = """async () => {
+    const {createStudy} = await import('../study.js');
+    const {fromText} = await import('../source.js');
+    const {createMaterialFolder, attachMaterialDrop, folderSourceId, addInterviewFiles} = await import('../board-materials.js');
+    const study = createStudy();
+    const first = study.addInterview({name:'First folder', sources:[fromText('Lee: one fact')], initial:true});
+    const split = first.kit.nodes[0];
+    const output = await first.kit.run(split.id);
+    const second = study.addInterview({name:'Other folder', sources:[], starter:false});
+    const statuses=[];
+    const callbacks = {
+      study,interview:first,onBranch(id){window.picked=id;},
+      onStatus(text,state){statuses.push({text,state});},
+    };
+    const folder = createMaterialFolder(callbacks);
+    const target = document.createElement('button');
+    target.id='closed-folder'; target.textContent='Folder brick'; target.dataset.folder=folderSourceId(first);
+    attachMaterialDrop(target,callbacks);
+    const style=document.createElement('link');style.rel='stylesheet';style.href='../board-materials.css';document.head.append(style);
+    document.body.replaceChildren(target,folder);
+    window.session={study,first,second,output,split,folder,statuses, addInterviewFiles};
+}"""
+
+DROP = """async ([selector, files]) => {
+    const transfer=new DataTransfer();
+    for(const f of files) transfer.items.add(new File([Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))],f.name,{type:f.type}));
+    const target=document.querySelector(selector);
+    for(const type of ['dragover','drop']) target.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:transfer}));
+}"""
+
+
+def transfer(name, mime, data):
+    return {"name": name, "type": mime, "data": base64.b64encode(data).decode()}
+
+
+def exercise(page, media):
+    page.evaluate(SETUP)
+    folder = page.locator(".material-folder")
+    target = "#closed-folder"
+    caption = b"\xef\xbb\xbfWEBVTT\r\n\r\n00:00:00.010 --> 00:00:00.090\r\n<v Jo>Hello.</v>\r\n"
+    through_drop = [
+        transfer("station.mp4", "", media),
+        transfer("station.mp4", "video/mp4", media),
+        transfer("notes.vtt", "text/vtt", caption),
+    ]
+    page.evaluate(DROP, [target, through_drop])
+    page.wait_for_function("session.first.kit.sources.size===4")
+    assert page.evaluate("session.study.active === session.second")
+    sample = Path(__file__).resolve().parents[1] / "site/studio/samples/station-poster.webp"
+    pcm = io.BytesIO()
+    with wave.open(pcm, "wb") as w:
+        w.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        w.writeframes(b"\0\0" * 800)
+    with page.expect_file_chooser() as picker:
+        folder.get_by_role("button", name="Add files").press("Enter")
+    picker.value.set_files([
+        {"name": "speech.wav", "mimeType": "audio/wav", "buffer": pcm.getvalue()},
+        {"name": "more.txt", "mimeType": "text/plain", "buffer": b"Jo: more words."},
+        {"name": "diagram.webp", "mimeType": "image/webp", "buffer": sample.read_bytes()},
+        {"name": "field.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 fixture document"},
+    ])
+    page.wait_for_function("session.first.kit.sources.size===8")
+    page.get_by_role("button", name="Connect station.mp4 (2)", exact=True).click()
+    assert page.evaluate("picked.startsWith('video-')")
+    page.get_by_role("button", name="Open diagram.webp").click()
+    page.wait_for_function("document.querySelector('.material-preview img')?.naturalWidth > 0")
+    assert folder.get_by_role("button", name="Download field.pdf").is_visible()
+    assert page.evaluate("session.first.kit.artifact(session.split.id).id===session.output.id")
+    # Batch errors retain the current folder and don't consume the valid first entry.
+    page.evaluate(DROP, [".material-folder", [transfer("good.txt","text/plain",b"OK"),
+                          transfer("bad.vtt","text/vtt",b"WEBVTT\n\nno times")]])
+    page.wait_for_function("session.statuses.at(-1)?.state==='error'")
+    assert "bad.vtt" in folder.locator(".material-message").inner_text()
+    assert page.evaluate("session.first.kit.sources.size") == 8
+    # Reassigning the recording of a cited transcript saves a new version.
+    def pair(transcript_id, recording_id):
+        row = folder.locator(f'[data-source="{transcript_id}"]')
+        row.locator("summary").click()
+        row.get_by_role("combobox").select_option(recording_id)
+        row.get_by_role("button",name="Link recording",exact=True).click()
+
+    pair("transcript",page.evaluate("picked"))
+    page.wait_for_function("session.first.kit.sources.size===9")
+    first_revision = page.evaluate("[...session.first.kit.sources.keys()].at(-1)")
+    pair(first_revision, "video")
+    page.wait_for_function("session.first.kit.sources.size===10")
+    # Reopen through actual ZIP reader. The caption and original bytes, all graph IDs,
+    # selection and recording metadata survive; an explicit second folder can then be created.
+    result = page.evaluate("""async () => {
+      const {study,first,output,split,addInterviewFiles} = session;
+      const snapshot=await study.serialize();
+      const {createStudy}=await import('../study.js');
+      const copy=createStudy(); await copy.load(snapshot); copy.activate(first.id);
+      const sources=copy.active.kit.sources;
+      const caption=[...sources.values()].find(s=>s.label==='notes.vtt');
+      const ids=[...sources.keys()];
+      const video=sources.get(picked);
+      const original=sources.get('transcript');
+      const [oldVersion,newVersion]=[...sources.values()].filter(s=>s.id.startsWith('transcript-'));
+      const parent=s=>s.provenance['prov:wasDerivedFrom']?.['@id'];
+      const version=s=>s.provenance['prov:wasRevisionOf']?.['@id'];
+      const chain=!parent(original) && version(oldVersion)===original.provenance['@id'] &&
+        parent(oldVersion)===video.provenance['@id'] && version(newVersion)===oldVersion.provenance['@id'] &&
+        parent(newVersion)===sources.get('video').provenance['@id'] &&
+        parent(copy.active.kit.artifact(split.id))===original.provenance['@id'];
+      const bytes=new Uint8Array(await caption.value.originalBlob.arrayBuffer());
+      const extra=await addInterviewFiles(copy,[new File(['One'],'A.txt'),new File(['Two'],'B.txt')],{name:'Drop on board'});
+      return {ids, chain, source:first.kit.sources.size, got:sources.size, dimensions:[video.value.width,video.value.height],
+        caption:caption.value.segments[0],bom:[...bytes.slice(0,3)], kept:copy.interviews[0].kit.artifact(split.id).id===output.id,
+        extra:extra.name,extraCount:extra.kit.sources.size,extraBricks:extra.kit.nodes.length,
+        overflow:document.documentElement.scrollWidth>innerWidth};
+    }""")
+    assert result["got"] == result["source"] == 10 and result["chain"] and result["dimensions"] == [64, 48]
+    assert result["bom"] == [239,187,191] and result["caption"]["speaker"] == "Jo"
+    assert result["kept"] and result["extraCount"] == 2 and result["extraBricks"] == 0
+    assert result["extra"] == "Drop on board" and not result["overflow"]
+
+
+def live_board(page, media):
+    page.locator("#app").wait_for()
+    folder = page.locator('[data-material-drop="folder"]').first
+    file_a = transfer("second-session.mp4", "video/mp4", media)
+    page.evaluate(DROP, ['[data-material-drop="folder"]', [file_a, file_a]])
+    folder.press("Enter")
+    panel = page.locator(".material-folder")
+    # File reading is asynchronous. Opening a folder immediately after dropping
+    # should include the new files, even if its first render was earlier.
+    connect = panel.get_by_role("button", name="Connect second-session.mp4 (2)",exact=True)
+    connect.wait_for(timeout=4000)
+    second_id = connect.locator("xpath=ancestor::li").get_attribute("data-source")
+    created = page.locator('#board-items [data-skill="audio"]')
+    count = created.count()
+    connect.click()
+    page.locator('#board-library [data-skill="audio"]').click()
+    page.wait_for_function("(count)=>document.querySelectorAll('#board-items [data-skill=audio]').length===count+1", arg=count)
+    page.locator("#board-file").click()
+    page.get_by_role("button",name="Study details and backups").click()
+    with page.expect_download() as arrival:
+        page.locator("#study-panel").get_by_role("button",name="Export study ZIP").click()
+    with ZipFile(arrival.value.path()) as archive:
+        interview=json.loads(archive.read("study.json"))["interviews"][0]
+    siblings=[s for s in interview["sources"] if s["value"].get("name")=="second-session.mp4"]
+    assert len(siblings)==2 and siblings[1]["id"]==second_id
+    matched=[n for n in interview["nodes"] if n["skillId"]=="audio" and n["from"]==second_id]
+    assert len(matched)==1 and siblings[0]["id"]!=second_id
+
+
+def main():
+    directory = Path(__file__).resolve().parents[1] / "site"
+    handler = partial(StaticSite, directory=str(directory))
+    with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+        clip = Path(temp)/"station.mp4"
+        subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=size=64x48:duration=0.25",
+                        "-c:v","libx264","-pix_fmt","yuv420p","-movflags","+faststart",str(clip)],check=True)
+        Thread(target=server.serve_forever,daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=which("chromium"))
+            page = browser.new_page(viewport={"width":390,"height":844})
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/skills/")
+            exercise(page, clip.read_bytes())
+            page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            live_board(page, clip.read_bytes())
+            browser.close()
+        server.shutdown()
+    print("Folder picker/drop, two identically named MP4s, exact-source branching, caption originals, image preview, error recovery and ZIP round-trip passed.")
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,8 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
+from board_controls import add_method, open_item, open_utility
+
 
 class StaticSite(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -140,18 +142,13 @@ def exercise(page):
 
 def exercise_board(page):
     panel = page.locator("dialog[open]")
-    page.locator("#open-goal").click()
+    open_utility(page, "goal")
     panel.locator("textarea").first.fill("How do travellers find their train?")
     panel.get_by_role("button", name="Approve goal", exact=True).click()
     panel.get_by_role("button", name="Back to workbench").click()
-    for method in ["propose-codes", "review-codes", "export-csv"]:
-        page.locator(f'#shelf [data-skill="{method}"]').click()
-        if method == "export-csv":
-            choices = panel.locator("select").first
-            upstream = next(name for name in choices.locator("option").all_text_contents()
-                            if name.startswith("Review suggested codes"))
-            choices.select_option(label=upstream)
-        panel.get_by_role("button", name="Add to workbench").click()
+    add_method(page, "propose-codes", "turns")
+    add_method(page, "review-codes", "propose-codes")
+    csv_brick = add_method(page, "export-csv", "review-codes")
     page.locator("#run").click()
     with page.expect_download() as job:
         panel.get_by_role("button", name="Download agent request").click()
@@ -167,7 +164,8 @@ def exercise_board(page):
     panel.get_by_role("button", name="Import suggestions").click()
     panel.get_by_role("button", name="Accept", exact=True).click()
     panel.get_by_role("button", name="Finish review").click()
-    page.locator("#flow .block").filter(has_text="Export a table").click()
+    expect(csv_brick.locator(".flow-state")).to_have_text("Done")
+    open_item(csv_brick)
     with page.expect_download() as job:
         panel.get_by_role("button", name="Download coded-passages.csv").click()
     assert "Finding a route" in job.value.path().read_text()

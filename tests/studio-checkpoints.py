@@ -7,6 +7,8 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
+from board_controls import add_method, method_items, open_item, open_utility, select_item
+
 
 class StaticSite(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -16,44 +18,41 @@ class StaticSite(SimpleHTTPRequestHandler):
 def exercise(page):
     modal = page.locator("#dialog")
     run = page.locator("#run")
-    split = page.locator(".brick-line").filter(has_text="Split speaker turns").first
-    questions = page.locator(".brick-line").filter(has_text="Review questions")
-
-    def add(skill, source=None):
-        page.locator(f'#bricks button[data-skill="{skill}"]').click()
-        if source:
-            modal.get_by_label("Connect to").select_option(label=source)
-        modal.get_by_role("button", name="Add to workbench", exact=True).click()
+    split = method_items(page, "turns").first
+    questions = method_items(page, "questions")
 
     def approve():
         modal.get_by_role("button", name="Approve and continue", exact=True).click()
 
     # Each output is checked once. A rejected split cannot feed question review.
-    split.get_by_role("switch", name="Check before continuing after Split speaker turns").check()
+    select_item(split)
+    checkpoint = page.locator("#board-actions").get_by_role("button", name="Review stop", exact=True)
+    checkpoint.click()
+    expect(checkpoint).to_have_attribute("aria-pressed", "true")
     run.click()
     expect(modal.get_by_text("How did you find your train?", exact=True)).to_be_visible()
     expect(modal.locator("#dialog-body > :first-child > :first-child")).to_have_text("Brickbox · turn parser")
     expect(modal.locator("#dialog-body > :first-child > :nth-child(2)")).to_have_js_property("tagName", "DETAILS")
     expect(modal.get_by_role("switch")).to_have_count(0)
-    expect(questions.locator(".node-status")).to_have_text("Waiting for check")
+    expect(questions.locator(".flow-state")).to_have_text("Waiting for check")
     page.locator("#close").click()
     expect(run).to_have_text("Check result")
     run.click()
     modal.get_by_role("button", name="Reject result").click()
-    expect(split.locator(".node-status")).to_have_text("Ready")
-    expect(questions.locator(".node-status")).to_have_text("Not run yet")
+    expect(split.locator(".flow-state")).to_have_text("Ready")
+    expect(questions.locator(".flow-state")).to_have_text("Waiting for input")
     run.click()
     expect(modal.get_by_role("button", name="Approve and continue")).to_be_visible()
     page.locator("#close").click()
 
     # A pending result gate is tied to the artifact in the file, even after
     # closing the page loses the in-memory runner and its pause position.
-    page.locator("#open-study").click()
+    open_utility(page,"study")
     with page.expect_download() as downloaded:
         page.get_by_role("button", name="Export study ZIP", exact=True).click()
     archive = downloaded.value.path()
     page.reload()
-    page.locator("#open-study").click()
+    open_utility(page,"study")
     page.once("dialog", lambda prompt: prompt.accept())
     with page.expect_file_chooser() as picker:
         page.get_by_role("button", name="Import study ZIP", exact=True).click()
@@ -66,9 +65,9 @@ def exercise(page):
     approve()
     expect(run).to_have_text("Kit finished")
     expect(run).to_be_disabled()
-    expect(questions.locator(".node-status")).to_have_text("Done")
+    expect(questions.locator(".flow-state")).to_have_text("Done")
 
-    split.locator(".block").click()
+    open_item(split)
     modal.get_by_text("Review history (2)").click()
     expect(modal.get_by_text("Approved", exact=True)).to_be_visible()
     expect(modal.get_by_text("Rejected", exact=True)).to_be_visible()
@@ -76,9 +75,9 @@ def exercise(page):
 
     # Adding a new brick reuses the approved split. The two human choices resume
     # the remaining plan and the export runs without a second click on Run.
-    add("quotes")
-    add("code-passages")
-    add("export-csv")
+    add_method(page, "quotes", "turns")
+    add_method(page, "code-passages", "turns")
+    add_method(page, "export-csv", "code-passages")
     run.click()
     modal.get_by_label("Turn to keep", exact=True).select_option("1")
     modal.get_by_role("button", name="Keep turn and continue").click()
@@ -86,28 +85,31 @@ def exercise(page):
     modal.get_by_label("Code label", exact=True).fill("Route finding")
     modal.get_by_role("button", name="Finish coding").click()
     expect(run).to_have_text("Kit finished")
-    expect(page.locator('.brick-line[data-skill-id="export-csv"]').locator(".node-status")).to_have_text("Done")
-    expect(split.locator(".node-status")).to_have_text("Checked")
+    expect(method_items(page,"export-csv").locator(".flow-state")).to_have_text("Done")
+    expect(split.locator(".flow-state")).to_have_text("Checked")
 
     # The unmodified, bundled Whisper adapter must stop at its default review
     # gate before a dependent split. Only an explicit load consents to the model.
-    add("transcribe")
-    add("turns", "Transcribe speech")
+    add_method(page, "audio", "folder")
+    transcribe = add_method(page, "transcribe", "audio")
+    select_item(transcribe)
+    expect(checkpoint).to_have_attribute("aria-pressed", "true")
+    add_method(page, "turns", "transcribe")
     run.click()
     expect(modal.get_by_role("heading", name="Load the tools?")).to_be_visible()
     modal.get_by_role("button", name="Load and run", exact=True).click()
     expect(modal.get_by_role("button", name="Approve and continue")).to_be_visible(timeout=120_000)
-    expect(page.locator('.brick-line[data-skill-id="transcribe"] input[role="switch"]')).to_be_checked()
+    expect(transcribe.locator(".flow-state")).to_have_text("Check result")
     expect(modal.locator("studio-artifact-view")).to_be_visible()
     modal.get_by_text("Listen to the source recording").click()
     expect(modal.locator("video")).to_be_visible()
-    generated_turns = page.locator('.brick-line[data-skill-id="turns"]').last
-    expect(generated_turns.locator(".node-status")).to_have_text("Waiting for check")
+    generated_turns = method_items(page,"turns").last
+    expect(generated_turns.locator(".flow-state")).to_have_text("Waiting for check")
     approve()
-    expect(generated_turns.locator(".node-status")).to_have_text("Done")
+    expect(generated_turns.locator(".flow-state")).to_have_text("Done")
     expect(run).to_be_disabled()
     # The result remains accessible from the brick once review is over.
-    page.locator('.brick-line[data-skill-id="transcribe"]').locator(".block").click()
+    open_item(method_items(page, "transcribe"))
     expect(modal.locator("studio-artifact-view")).to_be_visible()
     expect(modal.get_by_role("button", name="Approve and continue")).to_have_count(0)
 

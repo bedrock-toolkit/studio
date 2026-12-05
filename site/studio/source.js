@@ -82,16 +82,21 @@ async function fetchSample(url, signal) {
 }
 
 export async function loadSample({ signal } = {}) {
-  const [blob, captions] = await Promise.all([
+  const [blob, captionFile] = await Promise.all([
     fetchSample(sampleClip, signal).then(r => r.blob()),
-    fetchSample(sampleCaptions, signal).then(r => r.text()),
+    fetchSample(sampleCaptions, signal).then(r => r.blob()),
   ]);
   signal?.throwIfAborted();
   const video = makeSource("video", "InterviewVideo", "Finding the platform", {
     blob, url: sampleClip, name: "station-interview.webm", duration: 12.588,
     width: 640, height: 360, poster: samplePoster, captions: sampleCaptions,
   }, sampleClip + "#v1");
-  const transcript = transcriptSource(captions, "Station interview transcript", true, sampleCaptions + "#v1");
+  const transcript = transcriptSource(await captionFile.text(), "Station interview transcript", true, sampleCaptions + "#v1");
+  Object.assign(transcript.value, {
+    originalBlob: captionFile,
+    name: "station-interview.vtt",
+    mediaType: "text/vtt",
+  });
   transcript.provenance["prov:wasDerivedFrom"] = { "@id": video.provenance["@id"] };
   return [video, transcript];
 }
@@ -142,6 +147,10 @@ function readMedia(url, signal) {
   });
 }
 
+export function isRecordingFile(file) {
+  return /^(?:audio|video)\//i.test(file.type) || mediaExtension.test(file.name);
+}
+
 export async function loadFile(file, { signal } = {}) {
   if (!file?.size) throw new Error("This file is empty. Choose another file.");
   signal?.throwIfAborted();
@@ -149,9 +158,15 @@ export async function loadFile(file, { signal } = {}) {
   if (isVtt || /\.txt$/i.test(file.name) || file.type === "text/plain") {
     const text = await file.text();
     signal?.throwIfAborted();
-    return transcriptSource(text, file.name, isVtt);
+    const source = transcriptSource(text, file.name, isVtt);
+    Object.assign(source.value, {
+      originalBlob: file,
+      name: file.name,
+      mediaType: file.type || (isVtt ? "text/vtt" : "text/plain"),
+    });
+    return source;
   }
-  if (!/^(?:audio|video)\//i.test(file.type) && !mediaExtension.test(file.name)) {
+  if (!isRecordingFile(file)) {
     throw new Error("Choose an audio or video recording, a .txt transcript, or a .vtt caption file.");
   }
   const url = URL.createObjectURL(file);

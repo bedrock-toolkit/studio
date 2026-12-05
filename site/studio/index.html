@@ -16,18 +16,20 @@
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="preload" href="../assets/display.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./studio.css" />
-    <link rel="stylesheet" href="./connections.css" />
     <link rel="stylesheet" href="./study.css" />
     <link rel="stylesheet" href="./goal.css" />
     <link rel="stylesheet" href="./views.css" />
     <link rel="stylesheet" href="./findings.css" />
     <link rel="stylesheet" href="./coding-ui.css" />
     <link rel="stylesheet" href="./layers-ui.css" />
-    <link rel="stylesheet" href="./sections-ui.css" />
     <link rel="stylesheet" href="./desk.css" />
+    <link rel="stylesheet" href="./board.css" />
+    <link rel="stylesheet" href="./board-objects.css" />
+    <link rel="stylesheet" href="./board-flows.css" />
+    <link rel="stylesheet" href="./board-materials.css" />
   </head>
   <body>
-    <a class="skip" href="#workbench">Skip to workbench</a>
+    <a class="skip" href="#board-viewport">Skip to canvas</a>
     <svg class="symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-mark" viewBox="0 0 42 39">
@@ -129,109 +131,224 @@
         <symbol id="i-grid" viewBox="0 0 24 24">
           <path d="M4 3v18m6-18v18m6-18v18m5-16H2m19 6H2m19 6H2" />
         </symbol>
+        <symbol id="wb-pointer" viewBox="0 0 24 24"><path d="m4 3 6 18 2.8-7 7.2-2.7Z" /></symbol>
+        <symbol id="wb-hand" viewBox="0 0 24 24">
+          <path
+            d="M7 12V6.8a1.4 1.4 0 0 1 2.8 0v4.7-7.1a1.4 1.4 0 0 1 2.8 0v6.8-5.7a1.4 1.4 0 0 1 2.8 0v5.9-3.6a1.4 1.4 0 0 1 2.8 0v6.1c0 4.4-2.6 7.2-6.2 7.2-2.7 0-4.1-1.6-5.5-3.5l-3.3-4.2a1.4 1.4 0 0 1 2.1-1.8l1.7 1.6z"
+          />
+        </symbol>
+        <symbol id="wb-library" viewBox="0 0 24 24">
+          <path d="M3 5.5h11.3v11H3zM6.5 2h11.3v3.5m-11.2 15H18v-3m1-8v6m-3-3h6" />
+        </symbol>
+        <symbol id="wb-folder" viewBox="0 0 24 24">
+          <path d="M2 7V5a1 1 0 0 1 1-1h5l2 2h10a1 1 0 0 1 1 1v2m-19 0h19l-2.5 10H3.5z" />
+        </symbol>
+        <symbol id="wb-note" viewBox="0 0 24 24">
+          <path d="M4 3.5h16v11L14 21H4zM14 21v-6.5h6" />
+        </symbol>
+        <symbol id="wb-letter" viewBox="0 0 24 24"><path d="M3 7V4h18v3M12 4v16m-4 0h8" /></symbol>
+        <symbol id="wb-heading" viewBox="0 0 24 24">
+          <path d="M3 5v14m10-14v14M3 12h10m3-2 2-1v9m-2 0h5" />
+        </symbol>
+        <symbol id="wb-frame" viewBox="0 0 24 24">
+          <path d="M6 2v20M18 2v20M2 6h20M2 18h20" />
+        </symbol>
+        <symbol id="wb-fit" viewBox="0 0 24 24">
+          <path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5" />
+        </symbol>
+        <symbol id="wb-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+        <symbol id="wb-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="wb-file" viewBox="0 0 24 24">
+          <path d="M4 7V4h5l2 3h8v3M4 9h17l-2.4 10H4z" />
+        </symbol>
+        <symbol id="wb-local" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="13" rx="1.7" />
+          <path d="M8 21h8m-4-4v4m-4-11 2.5 2.5L16 8" />
+        </symbol>
       </defs>
     </svg>
-    <div class="shell">
-      <header class="masthead">
-        <a class="brand" href="../" aria-label="Brickbox home">
-          <svg aria-hidden="true"><use href="#i-mark" /></svg>Brickbox
-        </a>
-        <h1 class="division">Studio</h1>
-        <a class="guide-link" href="../field-guide/"
-          ><svg aria-hidden="true"><use href="#i-book" /></svg>Field guide</a
-        >
-      </header>
-      <main id="workbench" tabindex="-1">
-        <p id="boot">Opening the workbench… If it stays here, reload the page to try again.</p>
-        <noscript
-          ><p class="notice">Turn on JavaScript to run the bricks in your browser.</p></noscript
-        >
-        <div id="app" hidden>
-          <div id="build-pane">
-            <div class="studio-layout">
-              <section class="canvas" aria-labelledby="canvas-title">
-                <header class="panel-head">
-                  <h2 id="canvas-title">Workbench</h2>
-                  <span class="count" id="brick-count"></span>
-                  <div class="workbench-tools" role="group" aria-label="Workbench shortcuts">
-                    <button
-                      id="switch-interview"
-                      type="button"
-                      title="Switch interview"
-                      aria-label="Switch interview"
-                    >
-                      <svg aria-hidden="true"><use href="#i-change" /></svg>Switch interview
-                    </button>
-                    <a href="#shelf"
-                      ><svg aria-hidden="true"><use href="#i-plus" /></svg>Add a brick</a
-                    >
-                    <a href="#available-layers" aria-label="Available layers"
-                      ><svg aria-hidden="true"><use href="#i-layers" /></svg>Layers</a
-                    >
-                  </div>
-                  <button type="button" class="button primary run" id="run" disabled>
-                    <svg aria-hidden="true"><use href="#i-play" /></svg>Run kit
-                  </button>
-                </header>
-                <div class="grid-paper">
-                  <div id="desk-bricks"></div>
-                  <div class="material-actions">
-                    <div class="source-row">
-                      <div class="source-icon" id="source-icon"></div>
-                      <div class="source-copy">
-                        <small>Starting material</small><strong id="source-name"></strong
-                        ><small id="source-types"></small>
-                      </div>
-                      <button
-                        type="button"
-                        id="change-source"
-                        class="plain change"
-                        aria-label="Change starting material"
-                      >
-                        <svg aria-hidden="true"><use href="#i-change" /></svg><span>Change</span>
-                      </button>
-                    </div>
-                    <button type="button" class="section-add" id="add-section">
-                      <svg aria-hidden="true"><use href="#i-plus" /></svg>Add section
-                    </button>
-                  </div>
-                  <div id="flow" class="flow" role="region" aria-label="Connected bricks"></div>
-                </div>
-                <div class="canvas-foot">
-                  <span class="status-light" aria-hidden="true"></span
-                  ><span id="status" role="status">Ready to run.</span>
-                </div>
-              </section>
-              <aside
-                id="available-layers"
-                class="layer-rail"
-                tabindex="-1"
-                aria-labelledby="layers-title"
-              >
-                <header class="panel-head">
-                  <h2 id="layers-title">Available layers</h2>
-                  <span class="count" id="layers-count"></span>
-                </header>
-                <div id="layers-list" class="layer-body"></div>
-              </aside>
-              <section class="results" id="results" aria-labelledby="results-title" tabindex="-1">
-                <header>
-                  <h2 id="results-title">Brick results</h2>
-                  <span id="result-count"></span>
-                </header>
-                <div id="output"></div>
-              </section>
-              <section id="shelf" class="shelf" aria-labelledby="shelf-title" tabindex="-1">
-                <header class="panel-head">
-                  <h2 id="shelf-title">Brick shelf</h2>
-                  <span class="count" id="shelf-count"></span>
-                </header>
-                <div id="bricks" class="shelf-list"></div>
-              </section>
-            </div>
+    <main id="whiteboard" aria-label="Brickbox research board">
+      <h1 class="board-sr">Brickbox Studio</h1>
+      <div id="boot" role="status">Opening your board…</div>
+      <noscript><p class="board-nojs">Turn on JavaScript to open the research board.</p></noscript>
+      <div id="app" hidden>
+        <div class="board-top">
+          <header class="board-file-pill wb-island">
+            <a class="board-brand" href="../" aria-label="Brickbox home"
+              ><svg aria-hidden="true" focusable="false"><use href="#i-mark" /></svg
+              ><span>Brickbox</span></a
+            >
+            <span class="wb-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              id="board-file"
+              aria-labelledby="board-name board-file-purpose"
+              aria-haspopup="dialog"
+            >
+              <span id="board-name">Research board</span
+              ><span class="board-sr" id="board-file-purpose">Board file menu</span
+              ><svg aria-hidden="true" focusable="false"><use href="#wb-chevron" /></svg>
+            </button>
+          </header>
+          <div class="board-run-pill wb-island">
+            <span
+              class="board-save"
+              tabindex="0"
+              role="group"
+              aria-label="Local save status"
+              aria-describedby="board-local-status"
+              ><svg aria-hidden="true" focusable="false"><use href="#wb-local" /></svg
+              ><span id="board-local-status" role="status">Opening…</span></span
+            >
+            <button type="button" id="run" disabled>
+              <svg aria-hidden="true" focusable="false"><use href="#i-play" /></svg>Run kit
+            </button>
           </div>
         </div>
-      </main>
+        <nav id="board-tools" class="wb-island" aria-label="Board tools">
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="select"
+            aria-label="Select"
+            data-tip="Select"
+            aria-pressed="true"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-pointer" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="method"
+            aria-label="Add a brick"
+            data-tip="Add a brick"
+            aria-controls="board-library"
+            aria-expanded="false"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-library" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="folder"
+            aria-label="Add folder"
+            data-tip="Add folder"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-folder" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="note"
+            aria-label="Add sticky note"
+            data-tip="Add sticky note"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-note" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="text"
+            aria-label="Add text"
+            data-tip="Add text"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-letter" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="title"
+            aria-label="Add title"
+            data-tip="Add title"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-heading" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="image"
+            aria-label="Add image"
+            data-tip="Add image"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#i-frames" /></svg>
+          </button>
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="section"
+            aria-label="Add section"
+            data-tip="Add section"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-frame" /></svg>
+          </button>
+        </nav>
+        <section id="board-library" class="wb-island" aria-label="Brick library" hidden></section>
+        <section id="board-viewport" tabindex="0" aria-label="Research canvas">
+          <div id="board-world">
+            <svg id="board-edges" aria-label="Brick connections"></svg>
+            <div id="board-items"></div>
+          </div>
+        </section>
+        <div
+          id="board-actions"
+          class="wb-island"
+          role="group"
+          aria-label="Selected object actions"
+          hidden
+        ></div>
+        <div id="status" role="status" aria-atomic="true"></div>
+        <div id="board-nav" class="wb-island" role="group" aria-label="Canvas navigation">
+          <button
+            type="button"
+            class="wb-icon-button"
+            data-board-tool="pan"
+            aria-label="Pan board"
+            data-tip="Pan board"
+            aria-pressed="false"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-hand" /></svg>
+          </button>
+          <span class="wb-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-zoom-out"
+            data-tip="Zoom out"
+            aria-label="Zoom out"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-minus" /></svg>
+          </button>
+          <output id="board-zoom-label" aria-label="Zoom level">100%</output>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-zoom-in"
+            data-tip="Zoom in"
+            aria-label="Zoom in"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#i-plus" /></svg>
+          </button>
+          <span class="wb-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="wb-icon-button"
+            id="board-fit"
+            data-tip="Fit board"
+            aria-label="Fit board"
+          >
+            <svg aria-hidden="true" focusable="false"><use href="#wb-fit" /></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+    <div hidden inert>
+      <section class="results" id="results" aria-labelledby="results-title" tabindex="-1">
+        <header>
+          <h2 id="results-title">Brick results</h2>
+          <span id="result-count"></span>
+        </header>
+        <div id="output"></div>
+      </section>
     </div>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <div class="dialog-head">

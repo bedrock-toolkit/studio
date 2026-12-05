@@ -1,3 +1,5 @@
+import { prepareWorkbenchSections } from "./board-migration.js";
+import { newBoard, restoreBoard } from "./board-model.js";
 import { newGoal, restoreGoal } from "./goal.js";
 import { packStudy as pack, unpackStudy as unpack } from "./layer-archive.js";
 import { validateCodingArchive } from "./agent-coding-archive.js";
@@ -103,10 +105,10 @@ function checkRevisions(sources, versions) {
 }
 
 function suitableInput(sources, skillId, expected) {
+  const suitable = sources.filter((source) => accepts(methods.get(skillId).inputs, source.type));
   return (
-    sources.find(
-      (s) => s.id === expected && accepts(methods.get(skillId).inputs, s.type),
-    ) || sources.find((s) => accepts(methods.get(skillId).inputs, s.type))
+    suitable.find((source) => source.id === expected) ||
+    (suitable.length === 1 ? suitable[0] : null)
   );
 }
 
@@ -170,55 +172,110 @@ function disposeInterview(record) {
   inputs.forEach(releaseSource);
 }
 
+const additionalMaterialId =
+  /^(video|audio|text)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function materialSlot(id) {
+  const match = additionalMaterialId.exec(id);
+  if (!match) return id;
+  return match[1] === "text" ? "transcript" : match[1];
+}
+
+function allocateMaterialIds(inputs, existing = []) {
+  if (!Array.isArray(inputs)) throw new Error("Choose material for this interview.");
+  const reserved = new Set(existing.map((source) => source.id));
+  return inputs.map((source) => {
+    let id = source.id;
+    if (reserved.has(id) && own(sourceTypes, id)) {
+      id = (id === "transcript" ? "text" : id) + "-" + makeId();
+    }
+    reserved.add(id);
+    if (!source.provenance && own(sourceTypes, source.id))
+      return { ...source, id, provenance: { "@id": "urn:uuid:" + makeId(), "@type": source.type } };
+    return id === source.id ? source : { ...source, id };
+  });
+}
+
 function checkInputs(inputs) {
-  if (!Array.isArray(inputs))
-    throw new Error("Choose material for this interview.");
-  const ids = new Set();
+  if (!Array.isArray(inputs)) throw new Error("Choose material for this interview.");
+  const ids = new Set(),
+    canonical = new Set();
   for (const item of inputs) {
     checkArtifact(item);
+    const identity = item.provenance?.["@id"];
+    if (typeof identity !== "string" || !identity || canonical.has(identity) || ids.has(item.id))
+      throw new Error("Each new material needs its own identifier.");
     if (isSupportingFile(item)) {
-      if (
-        !fileIdPattern.test(item.id) ||
-        !item.provenance?.["@id"] ||
-        ids.has(item.id)
-      )
+      if (!fileIdPattern.test(item.id))
         throw new Error("Each supporting file needs its own identifier.");
-    } else if (
-      revisionIdPattern.test(item.id) &&
-      item.type === transcriptType
-    ) {
-      if (!item.provenance?.["prov:wasRevisionOf"]?.["@id"] || ids.has(item.id))
+    } else if (revisionIdPattern.test(item.id) && item.type === transcriptType) {
+      if (!item.provenance?.["prov:wasRevisionOf"]?.["@id"])
         throw new Error("Choose an earlier transcript for this revision.");
-    } else if (sourceTypes[item.id] !== item.type || ids.has(item.id)) {
-      throw new Error("Choose one file of each kind per interview.");
+    } else if (sourceTypes[materialSlot(item.id)] !== item.type) {
+      throw new Error("Choose a recording, transcript or supporting file for this interview.");
     }
     ids.add(item.id);
+    canonical.add(identity);
+  }
+  const recordings = new Set(
+    inputs
+      .filter((item) => [sourceTypes.audio, sourceTypes.video].includes(item.type))
+      .map((item) => item.provenance["@id"]),
+  );
+  for (const item of inputs) {
+    const parent = item.provenance["prov:wasDerivedFrom"];
+    if (parent == null) continue;
+    if (
+      item.type !== transcriptType ||
+      typeof parent["@id"] !== "string" ||
+      !parent["@id"] ||
+      (recordings.size && !recordings.has(parent["@id"]))
+    )
+      throw new Error("Include the recording that this transcript already cites.");
   }
 }
 
 function pairingFor(sources, requested, additions = sources) {
   if (!requested) return null;
   const supplied = additions.filter((s) => s.type === transcriptType);
-  const candidates = supplied.length
-    ? supplied
-    : sources.filter((s) => s.type === transcriptType);
+  const candidates = supplied.length ? supplied : sources.filter((s) => s.type === transcriptType);
   const transcript = candidates.length === 1 ? candidates[0] : null;
   const recordings = sources.filter(
-    (s) => s.id === "video" || s.id === "audio",
+    (s) => s.type === sourceTypes.video || s.type === sourceTypes.audio,
   );
   if (!transcript || recordings.length !== 1)
     throw new Error(
       "Pairing needs one transcript and one recording. Leave the box clear to keep separate sources.",
     );
-  const target = recordings[0].provenance?.["@id"];
-  const previous = transcript.provenance?.["prov:wasDerivedFrom"]?.["@id"];
-  if (!target || (previous && previous !== target))
-    throw new Error(
-      "This transcript already has a different recording as its source.",
+  return { transcript, recording: recordings[0] };
+}
+
+function linkVersion(record, transcript, recording) {
+  const parent = recording.provenance["@id"];
+  const previous = transcript.provenance["prov:wasDerivedFrom"]?.["@id"];
+  if (parent === previous) return transcript;
+  const sourceId = transcript.provenance["@id"];
+  const evidence = [
+    ...record.kit.nodes.map((n) => n.output),
+    ...[...record.kit.history.values()].map((h) => h.artifact),
+  ];
+  const cited =
+    evidence.some(
+      (result) =>
+        result &&
+        (result.provenance["prov:wasDerivedFrom"]?.["@id"] === sourceId ||
+          result.provenance["prov:wasGeneratedBy"]?.["prov:used"]?.some(
+            (input) => input["@id"] === sourceId,
+          )),
+    ) ||
+    record.observations.some((note) => note.sourceId === sourceId) ||
+    [...record.kit.sources.values()].some(
+      (s) => s.provenance["prov:wasRevisionOf"]?.["@id"] === sourceId,
     );
-  return () => {
-    transcript.provenance["prov:wasDerivedFrom"] = { "@id": target };
-  };
+  const target = previous || cited ? revisedTranscript(transcript, transcript) : transcript;
+  target.provenance = { ...target.provenance, "prov:wasDerivedFrom": { "@id": parent } };
+  if (target !== transcript) record.kit.addSource(target);
+  return target;
 }
 
 function snapshotInterview(record) {
@@ -405,19 +462,18 @@ function restoreInterview(raw) {
         // The archive cannot supply a player, preview URL, or rendered HTML for a document.
         source.value = { blob, name, size, mediaType };
       } else if (
-        source.id === "transcript" ||
-        revisionIdPattern.test(source.id)
+        source.type === transcriptType
       ) {
-        if (!source.type.endsWith("#InterviewTranscript")) badFile();
         // A text field with arbitrary HTML remains text. Never accept a player URL from an archive.
+        const {text, segments, originalBlob, name, mediaType} = source.value;
+        if (originalBlob != null && (!(originalBlob instanceof Blob) || !string(name) || !string(mediaType))) badFile();
         source.value = {
-          text: source.value.text,
-          ...(source.value.segments ? { segments: source.value.segments } : {}),
+          text, ...(segments ? {segments} : {}), ...(originalBlob ? {originalBlob,name,mediaType} : {}),
         };
       } else {
         const { blob, name, duration, width, height } = source.value;
         const expected =
-          source.id === "video" ? "#InterviewVideo" : "#AudioRecording";
+          materialSlot(source.id) === "video" ? "#InterviewVideo" : "#AudioRecording";
         if (
           !source.type.endsWith(expected) ||
           !(blob instanceof Blob) ||
@@ -446,21 +502,6 @@ function restoreInterview(raw) {
       return source;
     });
     checkInputs(sources);
-    const mediaIds = new Set(
-      sources
-        .filter((s) => s.id === "video" || s.id === "audio")
-        .map((s) => s.provenance["@id"]),
-    );
-    for (const source of sources) {
-      const parent = source.provenance["prov:wasDerivedFrom"];
-      if (
-        parent != null &&
-        (source.type !== transcriptType ||
-          !string(parent["@id"]) ||
-          (mediaIds.size && !mediaIds.has(parent["@id"])))
-      )
-        badFile();
-    }
     result.kit.setSources(sources);
     for (const node of raw.nodes) {
       if (
@@ -665,16 +706,14 @@ export function createStudy({
     epoch: 0,
     storage: null,
     setStorage(state, message) {
-      if (
-        study.storage?.state !== state ||
-        study.storage?.message !== message
-      ) {
+      if (study.storage?.state !== state || study.storage?.message !== message) {
         study.storage = { state, message };
         notify();
       }
     },
     id: "urn:uuid:" + makeId(),
     title: "My interview study",
+    board: newBoard(),
     goal: newGoal(),
     get question() {
       return study.goal.draft;
@@ -704,15 +743,9 @@ export function createStudy({
       saved = version;
       notify();
     },
-    addInterview({
-      name,
-      sources = [],
-      copyFrom,
-      starter = true,
-      initial = false,
-      pair = false,
-    }) {
+    addInterview({ name, sources = [], copyFrom, starter = true, initial = false, pair = false }) {
       guard();
+      sources = allocateMaterialIds(sources);
       checkInputs(sources);
       checkRevisions(sources, new Map());
       const attach = pairingFor(sources, pair);
@@ -732,7 +765,8 @@ export function createStudy({
         record.kit.dispose();
         throw error;
       }
-      attach?.();
+      if (attach)
+        linkVersion(record, record.kit.sources.get(attach.transcript.id), attach.recording);
       listen(record);
       records.push(record);
       touch();
@@ -748,57 +782,56 @@ export function createStudy({
       selected(next);
       touch();
     },
-    addMaterial(inputs, { pair = false } = {}) {
+    addMaterial(inputs, { pair = false, interviewId = active?.id, starter = true } = {}) {
+      const target = records.find((record) => record.id === interviewId);
+      if (!target) throw new Error("Choose an interview in this study.");
+      inputs = allocateMaterialIds(inputs, [...target.kit.sources.values()]);
       const documentsOnly =
-        Array.isArray(inputs) &&
-        inputs.length > 0 &&
-        inputs.every(isSupportingFile) &&
-        !pair;
+        Array.isArray(inputs) && inputs.length > 0 && inputs.every(isSupportingFile) && !pair;
       const revisionsAndFilesOnly =
         Array.isArray(inputs) &&
         inputs.length > 0 &&
-        inputs.every(
-          (source) =>
-            isSupportingFile(source) || revisionIdPattern.test(source.id),
-        );
+        inputs.every((source) => isSupportingFile(source) || revisionIdPattern.test(source.id));
       if (!documentsOnly) guard();
-      if (!active) throw new Error("Add an interview first.");
-      const combined = [...active.kit.sources.values(), ...inputs];
+      const combined = [...target.kit.sources.values(), ...inputs];
       checkInputs(combined);
-      checkRevisions(combined, transcriptVersions(active));
+      checkRevisions(combined, transcriptVersions(target));
       const attach = pairingFor(combined, pair, inputs);
-      const identities = new Set(
-        combined.map((s) => s.provenance?.["@id"]).filter(Boolean),
-      );
-      if (
-        identities.size !==
-          combined.filter((s) => s.provenance?.["@id"]).length ||
-        inputs.some((s) => active.kit.nodes.some((n) => n.id === s.id))
-      ) {
+      if (inputs.some((source) => target.kit.nodes.some((node) => node.id === source.id)))
         throw new Error("Each new material needs its own identifier.");
-      }
-      for (const source of inputs) active.kit.addSource(source);
+      for (const source of inputs) target.kit.addSource(source);
       // A reference document cannot start a method or rebind a paused workflow.
-      attach?.();
-      if (revisionsAndFilesOnly) return;
-      if (!active.kit.nodes.length) addStarter(active);
-      for (const [id, expected] of active.pendingInputs) {
-        const node = active.kit.nodes.find((n) => n.id === id);
+      if (attach)
+        linkVersion(target, target.kit.sources.get(attach.transcript.id), attach.recording);
+      if (revisionsAndFilesOnly) return inputs;
+      if (starter && !target.kit.nodes.length) addStarter(target);
+      for (const [id, expected] of target.pendingInputs) {
+        const node = target.kit.nodes.find((n) => n.id === id);
         if (!node || node.from) {
-          active.pendingInputs.delete(id);
+          target.pendingInputs.delete(id);
           continue;
         }
-        const source = suitableInput(
-          [...active.kit.sources.values()],
-          node.skillId,
-          expected,
-        );
+        const source = suitableInput([...target.kit.sources.values()], node.skillId, expected);
         if (source) {
-          active.kit.connect(id, source.id);
-          active.pendingInputs.delete(id);
+          target.kit.connect(id, source.id);
+          target.pendingInputs.delete(id);
         }
       }
-      selected(active);
+      return inputs;
+    },
+    linkRecording(interviewId, transcriptId, recordingId) {
+      guard();
+      const record = records.find((r) => r.id === interviewId);
+      const transcript = record?.kit.sources.get(transcriptId);
+      const recording = record?.kit.sources.get(recordingId);
+      if (
+        transcript?.type !== transcriptType ||
+        ![sourceTypes.audio, sourceTypes.video].includes(recording?.type)
+      )
+        throw Error("Choose a transcript and a recording from this interview.");
+      const result = linkVersion(record, transcript, recording);
+      touch();
+      return result;
     },
     emptySnapshot() {
       guard();
@@ -807,6 +840,7 @@ export function createStudy({
         format: 1,
         id: "urn:uuid:" + makeId(),
         title: "My interview study",
+        board: newBoard(),
         goal: newGoal(),
         question: "",
         guide: "",
@@ -819,6 +853,7 @@ export function createStudy({
         format: 1,
         id: study.id,
         title: study.title,
+        board: study.board,
         question: study.question,
         goal: study.goal,
         guide: study.guide,
@@ -854,6 +889,7 @@ export function createStudy({
       )
         badFile();
       const goal = restoreGoal(doc.goal, doc.question);
+      const board = await restoreBoard(doc.board);
       const next = [];
       let chosen;
       try {
@@ -862,6 +898,7 @@ export function createStudy({
           next.push(restoreInterview(item));
           await validateCodingArchive(next.at(-1), goal);
         }
+        prepareWorkbenchSections(board, next, doc.board);
         chosen = next.find((r) => r.id === doc.active);
         if (!chosen) badFile();
         guard();
@@ -880,6 +917,7 @@ export function createStudy({
       Object.assign(study, {
         id: doc.id || "urn:uuid:" + makeId(),
         title: doc.title,
+        board,
         goal,
         guide: doc.guide,
       });

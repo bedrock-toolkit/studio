@@ -52,7 +52,10 @@ CHECK = """async () => {
   const provided=fromText('Researcher: What happened?');
   study.addMaterial([provided]); const secondOutput=await second.kit.run(split2.id);
   study.addMaterial([inputs[0]],{pair:true});
-  assert(second.kit.sources.get('transcript').provenance['prov:wasDerivedFrom']['@id']===inputs[0].provenance['@id'],'Failed to pair supplied transcript');
+  const paired=[...second.kit.sources.values()].find(s=>s.provenance['prov:wasRevisionOf']?.['@id']===provided.provenance['@id']);
+  assert(paired?.provenance['prov:wasDerivedFrom']['@id']===inputs[0].provenance['@id'] &&
+    !second.kit.sources.get('transcript').provenance['prov:wasDerivedFrom'] &&
+    secondOutput.provenance['prov:wasDerivedFrom']['@id']===provided.provenance['@id'], 'Pairing altered earlier evidence');
   assert(split2.output===secondOutput && !second.pendingInputs.size,'Adding recording cleared interview work');
   // Exercise an upstream node that occurs later in the saved node array.
   const forward=second.kit.add('questions'), later=second.kit.add('turns','transcript');
@@ -86,6 +89,11 @@ CHECK = """async () => {
 }"""
 
 
+def open_study(page):
+    page.locator("#board-file").click()
+    page.get_by_role("button", name="Study details and backups").click()
+
+
 def main():
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(browser_test.PagesHandler, directory=root/"site")) as server:
         Thread(target=server.serve_forever, daemon=True).start()
@@ -97,7 +105,7 @@ def main():
             page.evaluate(CHECK)
             page.on("dialog", lambda dialog: dialog.accept())
             panel = page.locator("#study-panel")
-            page.locator("#open-study").click()
+            open_study(page)
             panel.get_by_role("button", name="Add interview", exact=True).click()
             dialog = page.get_by_role("dialog",name="Add interview",exact=True)
             dialog.get_by_label("Interview name").fill("Second interview")
@@ -110,7 +118,7 @@ def main():
             pair.uncheck()
             dialog.get_by_role("button", name="Add interview", exact=True).click()
             if not panel.is_visible():
-                page.locator("#open-study").click()
+                open_study(page)
             panel.get_by_label("Interview notes").fill("Find the right platform.")
             assert panel.get_by_role("columnheader", name="Second interview").is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= 390")
@@ -122,7 +130,7 @@ def main():
                 assert archive.testzip() is None and "study.json" in archive.namelist()
             page.reload()
             page.locator("#app").wait_for()
-            page.locator("#open-study").click()
+            open_study(page)
             panel.locator("input[type=file]").set_input_files(path)
             panel.get_by_text("Study opened.",exact=True).wait_for()
             assert panel.get_by_label("Interview notes").input_value()=="Find the right platform."

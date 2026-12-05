@@ -48,6 +48,20 @@ function dehydrate(doc) {
     values.set(ref, value);
     return { ...metadata, valueRef: ref };
   });
+  if (doc.board) {
+    graph.board = {
+      ...doc.board,
+      positions: structuredClone(doc.board.positions),
+      items: doc.board.items.map((item) => {
+        if (item.kind !== "image") return { ...item };
+        const { blob, ...metadata } = item;
+        // Changing a caption or dragging an image leaves its immutable bytes untouched.
+        const blobRef = JSON.stringify(["board-image", doc.id, item.assetId]);
+        values.set(blobRef, blob);
+        return { ...metadata, blobRef };
+      }),
+    };
+  }
   return { graph, values };
 }
 async function readWorkspace(db) {
@@ -75,6 +89,23 @@ async function readWorkspace(db) {
         throw Error("A saved material is missing.");
       return { ...artifact, value: values.get(valueRef) };
     });
+    if (doc.board) {
+      doc.board = {
+        ...doc.board,
+        items: doc.board.items.map((item) => {
+          if (item.kind !== "image") return item;
+          const { blobRef, ...metadata } = item;
+          const expected = JSON.stringify([
+            "board-image",
+            doc.id,
+            item.assetId,
+          ]);
+          if (blobRef !== expected || !(values.get(blobRef) instanceof Blob))
+            throw Error("A saved board image is missing.");
+          return { ...metadata, blob: values.get(blobRef) };
+        }),
+      };
+    }
     return { head, doc };
   } catch (error) {
     // Preserve the last disk generation for a later explicit import after a read failure.
@@ -161,13 +192,18 @@ export async function openLocalStudy(
     );
     return { flush: async () => false, dispose() {} };
   }
-  let restored = false;
+  let restored = false,
+    boardUpgraded = false;
   try {
     const saved = await readWorkspace(db);
     if (saved) {
       generation = saved.head.generation;
       if (saved.error) throw saved.error;
       await study.restore(saved.doc);
+      boardUpgraded =
+        !saved.doc.board ||
+        (saved.doc.board.pendingSections?.length || 0) !==
+          (study.board.pendingSections?.length || 0);
       restored = true;
     }
   } catch {
@@ -188,7 +224,7 @@ export async function openLocalStudy(
     }
   }
   previousEpoch = study.epoch;
-  if (restored) {
+  if (restored && !boardUpgraded) {
     last = study.revision;
     status("saved", "Saved on this device");
   }
@@ -307,7 +343,7 @@ export async function openLocalStudy(
       "Storage changed in another tab. Export this tab’s work and reopen Studio.",
     );
   };
-  if (!restored && blockedEpoch === undefined) {
+  if ((!restored || boardUpgraded) && blockedEpoch === undefined) {
     const saved = await flush();
     if (saved && !sampleLoaded)
       status(

@@ -1,0 +1,314 @@
+.flow-face {
+  --method-tint: #e7eadf;
+  --method-ink: #475344;
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 31px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 10px 13px;
+  text-align: left;
+  border-radius: inherit;
+  overflow: hidden;
+  color: #24261f;
+}
+.flow-face[data-color="mint"] {
+  --method-tint: #dbecdf;
+  --method-ink: #315a41;
+}
+.flow-face[data-color="sky"] {
+  --method-tint: #dce8f1;
+  --method-ink: #34566e;
+}
+.flow-face[data-color="lavender"] {
+  --method-tint: #e7e1f3;
+  --method-ink: #544772;
+}
+.flow-face[data-color="pink"] {
+  --method-tint: #f2dfe5;
+  --method-ink: #744552;
+}
+.flow-face[data-color="butter"],
+.flow-face[data-color="folder"] {
+  --method-tint: #f2e7bd;
+  --method-ink: #655323;
+}
+.flow-symbol {
+  align-self: start;
+  display: grid;
+  place-items: center;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 31px;
+  height: 31px;
+  border-radius: 7px;
+  color: var(--method-ink);
+  background: var(--method-tint);
+}
+.flow-symbol svg,
+.flow-state svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.65;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.flow-name,
+.flow-implementation,
+.flow-state {
+  grid-column: 2;
+  min-width: 0;
+}
+.flow-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  font: 730 16px/1.26 var(--display);
+  letter-spacing: -0.025em;
+}
+.flow-implementation {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: #50574d;
+  font: 440 13px/1.22 var(--body);
+}
+.flow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  color: #535c51;
+  font: 620 11.5px/1.22 var(--body);
+}
+.flow-state svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+.flow-state[data-state="attention"],
+.flow-state[data-state="action"] {
+  color: #82410b;
+}
+.flow-state[data-state="done"] {
+  color: #345b44;
+}
+.flow-state[data-state="running"] {
+  color: #384ac8;
+}
+.flow-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: #5363c8;
+  transform-origin: left center;
+  transform: scaleX(var(--flow-progress, 0.35));
+  transition: transform 140ms linear;
+}
+.flow-progress.indeterminate {
+  width: 30%;
+  animation: board-flow-progress 1.4s ease-in-out infinite alternate;
+}
+@keyframes board-flow-progress {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(235%);
+  }
+}
+
+/* The visible socket stays small. Its sibling button is keyboard and touch accessible. */
+.board-port {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: min(88px, calc(44px / var(--board-zoom, 1)));
+  height: min(88px, calc(44px / var(--board-zoom, 1)));
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  border-radius: 50%;
+}
+.board-port {
+  --port-outset: min(17px, calc(22px / var(--board-zoom, 1)));
+  transform: translateY(-50%);
+}
+.board-port[data-flow-port="input"] {
+  left: calc(-1 * var(--port-outset));
+}
+.board-port[data-flow-port="output"] {
+  right: calc(-1 * var(--port-outset));
+}
+.board-port::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #5b6257;
+  border-radius: 50%;
+  background: #fffefa;
+}
+.board-port[data-flow-port="input"]::before {
+  left: var(--port-outset);
+  transform: translate(-50%, -50%);
+}
+.board-port[data-flow-port="output"]::before {
+  right: var(--port-outset);
+  transform: translate(50%, -50%);
+  background: #545d50;
+  border-color: #545d50;
+}
+.board-port:focus-visible {
+  outline: 0;
+}
+.board-port:is(:hover, :focus-visible, .flow-port-target)::before,
+.board-port[aria-pressed="true"]::before {
+  outline: 3px solid #374bb8;
+  outline-offset: 3px;
+}
+.board-port.flow-port-blocked::before {
+  outline: 2px dashed #8a4826;
+  outline-offset: 3px;
+}
+
+#board-edges {
+  z-index: 1;
+}
+.flow-wires,
+.flow-edge {
+  pointer-events: none;
+}
+.flow-wire,
+.flow-current,
+.flow-wire-hit,
+.flow-drag-line path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.flow-wire {
+  stroke: #828b7e;
+  stroke-width: 1.65;
+}
+.flow-wire-hit {
+  stroke: transparent;
+  stroke-width: 44;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.flow-wire,
+.flow-current,
+.flow-wire-hit {
+  vector-effect: non-scaling-stroke;
+}
+.flow-edge:is(:hover, :focus-within) .flow-wire {
+  stroke: #3448a5;
+  stroke-width: 2;
+}
+.flow-current {
+  display: none;
+  stroke: #4355b6;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 22;
+}
+.flow-edge.running .flow-current {
+  display: block;
+  animation: board-flow-current 1s linear infinite;
+}
+@keyframes board-flow-current {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.flow-disconnect {
+  opacity: 0;
+  outline: none;
+  pointer-events: none;
+  cursor: pointer;
+}
+.flow-edge:is(:hover, :focus-within) .flow-disconnect {
+  opacity: 1;
+  pointer-events: auto;
+}
+.flow-wire-label {
+  stroke: none;
+  pointer-events: none;
+}
+.flow-wire-label text {
+  fill: #4a5448;
+  font: 610 11.5px/1 var(--body);
+}
+.flow-wire-label rect {
+  fill: var(--board-paper, #f7f6f0);
+}
+.flow-edge:is(:hover, :focus-within) .flow-wire-label {
+  opacity: 0;
+}
+.flow-wire-marker {
+  transform: scale(clamp(0.5, calc(1 / var(--board-zoom, 1)), 2.5));
+}
+.flow-wire-disc {
+  fill: #fffefa;
+  stroke: #616d5f;
+  stroke-width: 1.5;
+}
+.flow-wire-cross {
+  fill: none;
+  stroke: #414a3e;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.flow-wire-touch {
+  r: min(44px, calc(22px / var(--board-zoom, 1)));
+  fill: transparent;
+  pointer-events: none;
+}
+.flow-disconnect:focus .flow-wire-touch {
+  pointer-events: all;
+}
+.flow-disconnect:focus-visible .flow-wire-disc {
+  stroke: #374bb8;
+  stroke-width: 3;
+}
+.flow-drag-line {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  width: 100vw;
+  height: 100dvh;
+  overflow: visible;
+  pointer-events: none;
+}
+.flow-drag-line path {
+  stroke: #4258be;
+  stroke-width: 2.3;
+  stroke-dasharray: 5 5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-progress,
+  .flow-progress.indeterminate,
+  .flow-edge.running .flow-current {
+    animation: none;
+    transition: none;
+  }
+}

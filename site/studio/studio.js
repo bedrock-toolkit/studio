@@ -1,4 +1,4 @@
-import { createSectionBoard } from "./sections-ui.js";
+import { createResearchBoard, seedInterviewBoard } from "./research-board.js";
 import { approvedGoal, mountGoalEditor } from "./goal.js";
 import { createSpeakerEditor } from "./speaker-ui.js";
 import {
@@ -7,12 +7,10 @@ import {
   createProposalSummary,
 } from "./agent-coding-ui.js";
 import { createCodingEditor } from "./coding-ui.js";
-import { accepts, catalog, createStudio, readMethod, typeLabel } from "./engine.js";
-import { fromText, loadFile, loadSample, releaseSource, downloadSupportingFile } from "./source.js";
+import { catalog, createStudio, readMethod } from "./engine.js";
+import { loadSample, downloadSupportingFile } from "./source.js";
 
 import { createStudy, mountStudy, materialDialog } from "./study.js";
-import { groupShelf } from "./shelf-ui.js";
-import { setupConnections } from "./connections.js";
 import { renderArtifact } from "./views.js";
 import { renderFindings } from "./findings.js";
 import { openLocalStudy } from "./local-study.js";
@@ -47,17 +45,13 @@ const labelOf = (id) =>
 const plural = (n, term) => n + " " + term + (n === 1 ? "" : "s");
 const isType = (a, type) => a?.type.endsWith("#" + type);
 let startingName = "";
-let lastMessage = "";
 let queue = null;
 let paused = null;
 let loading = null;
 let selected = null;
 let comparison = null;
 let resultKey = "";
-let graphKey = "";
-let wireFrame = 0;
-let originalText = "";
-let sourceVersion = 0;
+let boardUI;
 let settings = new Map();
 let controlId = 0;
 const sourceArtifacts = () => [...kit.sources.values()];
@@ -113,24 +107,13 @@ function link(title, url) {
   return a;
 }
 
+let statusTimer;
 function announce(message) {
-  lastMessage = message;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => {
+    $("status").textContent = "";
+  }, 6500);
   $("status").textContent = message;
-}
-
-function headline() {
-  const active = kit.nodes.find((node) => node.status === "running");
-  if (active) return active.message || "Running " + methodFor(active).label + "…";
-  const review = kit.nodes.find(awaitsReview);
-  if (review) return "Check the result from " + methodFor(review).label + " before continuing.";
-  const waiting = pauseForCurrentKit();
-  if (waiting) return choiceMessage(nodeById(waiting.at));
-  return (
-    lastMessage ||
-    (kit.nodes.length
-      ? "Ready. Run the kit to see your results."
-      : "Choose a brick from the shelf.")
-  );
 }
 
 function methodDetails(method) {
@@ -177,257 +160,6 @@ function focusResults(id) {
   comparison = null;
   renderResults(true);
   openResultsDesk();
-}
-
-function methodPaths(target) {
-  const anchors = sourceArtifacts().map((source) => ({ id: source.id, type: source.type }));
-  for (const node of kit.nodes) anchors.push({ id: node.id, type: methodFor(node).output });
-  const paths = [];
-  for (const anchor of anchors) {
-    const routes = [{ type: anchor.type, steps: [] }];
-    const visited = new Set([anchor.type]);
-    for (const route of routes) {
-      if (accepts(target.inputs, route.type)) {
-        paths.push({ from: anchor.id, steps: route.steps });
-        break;
-      }
-      for (const method of catalog) {
-        if (
-          method.id === target.id ||
-          visited.has(method.output) ||
-          !accepts(method.inputs, route.type)
-        )
-          continue;
-        visited.add(method.output);
-        routes.push({ type: method.output, steps: [...route.steps, method] });
-      }
-    }
-  }
-  return paths.sort(
-    (a, b) =>
-      Number(kit.isAttached(b.from)) - Number(kit.isAttached(a.from)) ||
-      a.steps.length - b.steps.length,
-  );
-}
-
-function addDialog(method) {
-  if (busy()) return;
-  const paths = methodPaths(method);
-  const intro = el("p", "", method.description);
-  const credit = brickIntroduction(method.tool, methodDetails(method));
-  const loose = () => {
-    const id = kit.add(method.id);
-    closeDialog();
-    announce(method.label + " added. Choose Connect input on the workbench.");
-    document.querySelector('[data-node="' + CSS.escape(id) + '"] .block')?.focus();
-  };
-  if (!paths.length) {
-    const inputs = method.inputs.map(typeLabel).join(" or ");
-    openDialog(
-      method.label,
-      credit,
-      intro,
-      el("p", "notice", "This brick needs " + inputs.toLowerCase() + ". You can connect it later."),
-      action("Add without an input", "button primary", loose),
-      action("Change material", "plain", sourceDialog),
-    );
-    return;
-  }
-  const select = el("select");
-  for (const [i, path] of paths.entries()) {
-    const via = path.steps.length ? " + " + plural(path.steps.length, "connecting brick") : "";
-    const pending = kit.isAttached(path.from) ? "" : " · needs an input";
-    select.append(option(String(i), labelOf(path.from) + via + pending));
-  }
-  const route = el("p", "muted");
-  function describe() {
-    const path = paths[Number(select.value)];
-    route.textContent = [labelOf(path.from), ...path.steps.map((m) => m.label), method.label].join(
-      " → ",
-    );
-  }
-  select.addEventListener("change", describe);
-  describe();
-  const add = action(
-    "Add to workbench",
-    "button primary",
-    () => {
-      const path = paths[Number(select.value)];
-      let from = path.from;
-      for (const step of [...path.steps, method]) from = kit.add(step.id, from);
-      closeDialog();
-      announce(method.label + " added. Run the kit when you’re ready.");
-      document.querySelector('[data-node="' + CSS.escape(from) + '"] .block')?.focus();
-    },
-    "plus",
-  );
-  const children = [credit, intro, field("Connect to", select), route];
-  if (method.downloadMB)
-    children.push(
-      el(
-        "p",
-        "muted",
-        "Running this brick may need a tool download. You choose whether to load it.",
-      ),
-    );
-  openDialog(method.label, ...children, add, action("Add without an input", "plain", loose));
-}
-
-function drawShelf() {
-  $("shelf-count").textContent = plural(catalog.length, "brick");
-  const buttons = catalog.map((method) => {
-    const button = action("", "shelf-row", () => addDialog(method));
-    button.dataset.skill = method.id;
-    button.draggable = true;
-    button.setAttribute("aria-label", "Add " + method.label);
-    const piece = el("span", "shelf-piece");
-    piece.dataset.color = method.color;
-    piece.append(icon(method.id));
-    const copy = el("span", "shelf-copy");
-    copy.append(el("strong", "", method.label), el("small", "", typeLabel(method.output)));
-    button.replaceChildren(piece, copy, icon("plus"));
-    return button;
-  });
-  $("bricks").replaceChildren(groupShelf(buttons, catalog));
-}
-
-function createBlock(node) {
-  const method = methodFor(node);
-  const title = method.interface ? viewDefinition(node).name : method.label;
-  const row = el("div", "brick-line");
-  row.dataset.node = node.id;
-  row.setAttribute("role", "listitem");
-  row.dataset.skillId = method.id;
-  const button = action("", "block", () => nodeDialog(node.id));
-  button.dataset.color = method.color;
-  button.draggable = true;
-  button.setAttribute("aria-label", title + ", brick details");
-  const fill = el("span", "block-progress");
-  const copy = el("span", "block-copy");
-  copy.append(el("strong", "", title), el("small", "", method.tool || typeLabel(method.output)));
-  button.replaceChildren(
-    fill,
-    el("i", "peg"),
-    el("i", "peg second"),
-    icon(method.id, "block-icon"),
-    copy,
-    icon("arrow", "inspect"),
-    el("span", "drop-chip"),
-  );
-  row.append(button, el("span", "node-status"));
-  if (!method.interface) {
-    const label = el("label", "board-check");
-    const toggle = el("input");
-    toggle.type = "checkbox";
-    toggle.setAttribute("role", "switch");
-    toggle.setAttribute("aria-label", "Check before continuing after " + method.label);
-    toggle.checked = wantsCheck(node);
-    toggle.addEventListener("change", () => {
-      checks.set(node.id, toggle.checked);
-      study.touch();
-      render();
-    });
-    label.append(toggle, el("span", "", "Check"));
-    label.title = "Check before continuing";
-    const rerun = action(
-      "",
-      "brick-rerun",
-      () => {
-        const job = pauseForCurrentKit();
-        runDialog(
-          job?.at === node.id ? job.ids.map(nodeById) : dependencyList(node.id),
-          job?.compareTo,
-          node.id,
-        );
-      },
-      "change",
-    );
-    rerun.setAttribute("aria-label", "Run " + method.label + " again");
-    rerun.title = "Run " + method.label + " again";
-    rerun.hidden = !node.output;
-    row.append(label, rerun);
-  }
-  if (!node.from) row.append(connections.inputControl(node));
-  const remove = action("×", "brick-remove", () => {
-    const count = kit.descendants(node.id).size;
-    if (count === 1) return removeNode(node.id);
-    openDialog(
-      "Remove this branch?",
-      el(
-        "p",
-        "",
-        "This removes the connected bricks from the workbench. Their finished results stay in Earlier versions.",
-      ),
-      action("Remove " + plural(count, "brick"), "button", () => removeNode(node.id)),
-      action("Keep branch", "plain", closeDialog),
-    );
-  });
-  remove.setAttribute("aria-label", "Remove " + title);
-  remove.title = "Remove " + title;
-  row.append(remove);
-  return row;
-}
-
-const wires = document.createElementNS(svgNS, "svg");
-wires.setAttribute("class", "wires");
-wires.setAttribute("aria-hidden", "true");
-document.querySelector(".grid-paper").prepend(wires);
-
-function scheduleWires() {
-  cancelAnimationFrame(wireFrame);
-  wireFrame = requestAnimationFrame(drawWires);
-}
-
-function drawWires() {
-  const area = wires.parentElement.getBoundingClientRect();
-  if (!area.width || !area.height) return;
-  const layout = new Map();
-  for (const row of $("flow").querySelectorAll(".brick-line"))
-    layout.set(row.dataset.node, row.querySelector(".block").getBoundingClientRect());
-  wires.setAttribute("viewBox", "0 0 " + area.width + " " + area.height);
-  wires.replaceChildren();
-  const controls = [];
-  const source = document.querySelector(".source-row").getBoundingClientRect();
-  for (const node of kit.nodes) {
-    const to = layout.get(node.id);
-    if (!to || !node.from) continue;
-    const from = layout.get(node.from) || (kit.sources.has(node.from) && source);
-    if (!from) continue;
-    const targetX = to.left - area.left;
-    const targetY = to.top - area.top + to.height / 2;
-    const left = Math.min(from.left - area.left + 15, targetX - 16);
-    const sourceX = from.left - area.left + (from === source ? 16 : 12);
-    const sourceY = from.bottom - area.top;
-    const bendY = sourceY + 9;
-    const path = document.createElementNS(svgNS, "path");
-    if (to.top < from.top) {
-      // A brick placed first may be connected to a later brick. Return through
-      // the outer gutter so the wire stays out of the faces between them.
-      const gutter = Math.max(4, source.left - area.left - 10);
-      path.setAttribute(
-        "d",
-        `M ${from.left - area.left} ${from.top - area.top + from.height / 2} H ${gutter} V ${targetY} H ${targetX - 1}`,
-      );
-    } else {
-      path.setAttribute(
-        "d",
-        `M ${sourceX} ${sourceY} V ${bendY} H ${left} V ${targetY - 5} Q ${left} ${targetY} ${left + 5} ${targetY} H ${targetX - 1}`,
-      );
-    }
-    controls.push({ node, x: targetX, y: targetY, path: path.getAttribute("d") });
-    path.setAttribute("class", "wire");
-    wires.append(path);
-    if (node.status === "running") {
-      const pulse = path.cloneNode();
-      pulse.setAttribute("class", "signal");
-      wires.append(pulse);
-    }
-    const arrow = document.createElementNS(svgNS, "path");
-    arrow.setAttribute("d", "M" + (targetX - 7) + " " + (targetY - 3) + " l4 3 -4 3");
-    arrow.setAttribute("class", "wire");
-    wires.append(arrow);
-  }
-  connections.drawWireControls(controls);
 }
 
 function time(seconds) {
@@ -555,121 +287,39 @@ function stepStatus(node) {
   return kit.artifact(node.from) ? "Ready" : "Not run yet";
 }
 
-function render() {
-  const allSources = sourceArtifacts();
-  const key = String(sourceVersion) + "/" + kit.nodes.map((n) => n.id + ":" + n.from).join("/");
-  if (key !== graphKey) {
-    graphKey = key;
-    $("source-name").textContent = startingName;
-    const footage = allSources.find((s) => isType(s, "InterviewVideo"));
-    const preview = action("", "source-view", () => {
-      const first = footage || allSources[0];
-      if (first) openDialog(first.label, sourcePreview(first));
-    });
-    preview.disabled = !allSources.length;
-    preview.setAttribute("aria-label", footage ? "Watch the source video" : "Open the source");
-    if (footage?.value.poster) {
-      const thumbnail = el("img");
-      thumbnail.src = footage.value.poster;
-      thumbnail.alt = "";
-      preview.append(thumbnail, icon("play"));
-    } else
-      preview.append(
-        icon(
-          footage
-            ? "recording"
-            : allSources.some((s) => isType(s, "AudioRecording"))
-              ? "pitch"
-              : "text",
-        ),
-      );
-    $("source-types").textContent = allSources
-      .map((s) =>
-        isType(s, "InterviewVideo")
-          ? "Video"
-          : isType(s, "InterviewTranscript")
-            ? "Supplied transcript"
-            : isType(s, "SupportingFile")
-              ? "Supporting file"
-              : "Audio",
-      )
-      .join(" + ");
-    $("source-icon").replaceChildren(preview);
-    $("flow").replaceChildren(...boardRows());
-    if (!kit.nodes.length && !study.active?.view.sectionNames?.length)
-      $("flow").append(
-        el("p", "flow-empty", "Your workbench is empty. Choose a tool from the brick shelf."),
-      );
-  }
-  $("add-section").disabled = busy();
-  $("brick-count").textContent = plural(kit.nodes.length, "brick");
-  const active = kit.nodes.find((n) => n.status === "running");
-  for (const row of $("flow").querySelectorAll(".brick-line")) {
-    const node = nodeById(row.dataset.node);
-    const block = row.querySelector(".block");
-    const value = stepStatus(node);
-    const method = methodFor(node);
-    const attention = !method.interface && (!node.from || awaitsReview(node) || needsChoice(node));
-    const toggle = row.querySelector(".board-check input");
-    if (toggle) {
-      toggle.checked = wantsCheck(node);
-      toggle.disabled = busy();
-    }
-    const rerun = row.querySelector(".brick-rerun");
-    if (rerun) {
-      rerun.hidden = !node.output;
-      rerun.disabled = busy();
-    }
-    for (const control of row.querySelectorAll(".brick-remove,.brick-connect"))
-      control.disabled = busy();
-    block.dataset.state = attention ? "attention" : node.status;
-    const title = method.interface ? viewDefinition(node).name : method.label;
-    block.setAttribute("aria-label", title + ", " + value);
-    const fill = row.querySelector(".block-progress");
-    fill.classList.toggle("indeterminate", node.status === "running" && node.fraction === null);
-    fill.style.setProperty("--progress", node.status === "running" ? node.fraction || 0 : 0);
-    const status = row.querySelector(".node-status");
-    status.dataset.state = block.dataset.state;
-    if (value !== status.textContent) {
-      status.replaceChildren();
-      if (attention || node.status === "error") status.append(icon("alert"));
-      else if (node.output) status.append(icon("check"));
-      status.append(document.createTextNode(value));
-    }
-  }
+function refreshRun() {
   const run = $("run");
   const waiting = pauseForCurrentKit();
   const review = kit.nodes.find(awaitsReview);
   const process = kit.nodes.filter((n) => !methodFor(n).interface);
   const loose = process.find((n) => !n.from);
   const finished = process.length && process.every((n) => n.output);
-  const runLabel = queue
-    ? "Stop run"
-    : waiting
-      ? stepStatus(nodeById(waiting.at))
-      : review
-        ? "Check result"
-        : loose
-          ? "Connect input"
-          : finished
-            ? "Kit finished"
-            : "Run kit";
-  run.disabled = !process.length || !!loading || runLabel === "Kit finished";
+  const chooseFlow = study.interviews.length > 1 && !boardUI?.hasSelectedFlow() && !busy();
+  const runLabel = chooseFlow
+    ? "Run a flow"
+    : queue
+      ? "Stop run"
+      : waiting
+        ? stepStatus(nodeById(waiting.at))
+        : review
+          ? "Check result"
+          : loose
+            ? "Connect input"
+            : finished
+              ? "Kit finished"
+              : "Run kit";
+  run.disabled = !chooseFlow && (!process.length || !!loading || runLabel === "Kit finished");
   if (run.dataset.label !== runLabel) {
     run.dataset.label = runLabel;
     run.replaceChildren(icon(queue ? "stop" : "play"), document.createTextNode(runLabel));
   }
-  $("change-source").disabled = busy();
-  for (const button of $("bricks").querySelectorAll("button")) button.disabled = busy();
-  const message = headline();
-  if (message !== $("status").textContent) $("status").textContent = message;
-  const wireKey = key + "/" + (active?.id || "");
-  if (wires.dataset.key !== wireKey) {
-    wires.dataset.key = wireKey;
-    scheduleWires();
-  }
-  renderResults();
-  refreshWorkspace();
+  run.title = study.active ? runLabel + " · " + study.active.name : runLabel;
+}
+
+function render() {
+  refreshRun();
+  if (resultWindow.open) renderResults();
+  boardUI?.refresh();
 }
 
 function dependencyList(id) {
@@ -781,8 +431,7 @@ function primaryAction() {
   const next = waiting
     ? nodeById(waiting.at)
     : kit.nodes.find(awaitsReview) || kit.nodes.find((n) => !n.from && !methodFor(n).interface);
-  if (next && !next.from)
-    document.querySelector('[data-node="' + CSS.escape(next.id) + '"] .brick-connect')?.click();
+  if (next && !next.from) boardUI.chooseInput(study.active, next);
   else if (next) nodeDialog(next.id);
   else runDialog(kit.nodes);
 }
@@ -839,7 +488,7 @@ function inputEditor(node, input) {
         panel.append(
           action("Open research goal", "button", () => {
             closeDialog();
-            $("open-goal").click();
+            openGoal();
           }),
         );
       else if (saved.goal && saved.goal.id !== goal.id)
@@ -1011,14 +660,17 @@ function nodeDialog(id) {
 }
 
 function removeNode(id) {
+  const branch = kit.descendants(id);
   kit.remove(id);
+  for (const removed of branch)
+    delete study.board.positions["method:" + study.active.id + ":" + removed];
   for (const map of [settings, approvals, checks]) {
     for (const key of map.keys()) if (!nodeById(key)) map.delete(key);
   }
   study.touch();
   closeDialog();
   announce("Brick removed.");
-  $("shelf").focus();
+  $("board-viewport").focus({ preventScroll: true });
 }
 
 function sourcePreview(source) {
@@ -1061,129 +713,6 @@ function sourcePreview(source) {
   return box;
 }
 
-function sourceDialog() {
-  if (busy()) return;
-  const samples = sourceArtifacts();
-  const mode = el("select");
-  mode.append(
-    option("current", "Current material"),
-    option("sample", "Sample interview"),
-    option("file", "File from this device"),
-    option("paste", "Paste a transcript"),
-  );
-  if (!samples.length) mode.value = "sample";
-  const label = field("Starting material", mode);
-  const panel = el("div", "source-options");
-  function modePanel() {
-    panel.replaceChildren();
-    if (mode.value === "current" && samples.length) {
-      if (samples.length === 1) panel.append(sourcePreview(samples[0]));
-      else {
-        const pick = el("select");
-        samples.forEach((s) => pick.append(option(s.id, s.label + " · " + typeLabel(s.type))));
-        const preview = el("div");
-        const showSource = () =>
-          preview.replaceChildren(sourcePreview(kit.sources.get(pick.value)));
-        pick.addEventListener("change", showSource);
-        showSource();
-        panel.append(field("Open source", pick), preview);
-      }
-      panel.append(
-        action("Add material to this interview", "button", () => {
-          closeDialog();
-          materialDialog(document.body, study, true);
-        }),
-      );
-      return;
-    }
-    const error = el("p", "notice");
-    error.setAttribute("role", "alert");
-    error.hidden = true;
-    const modeType = mode.value;
-    let read, title, applyLabel;
-    if (modeType === "file") {
-      const file = el("input");
-      file.type = "file";
-      file.accept = "audio/*,video/*,.vtt,.txt";
-      panel.append(
-        field("Choose an audio file, video, or written interview (.txt or .vtt)", file),
-        el("p", "muted", "The bricks read your file on this device."),
-      );
-      applyLabel = "Use this file";
-      read = async (signal) => {
-        if (!file.files.length) throw new Error("Choose a file first.");
-        const source = await loadFile(file.files[0], { signal });
-        title = source.label;
-        return [source];
-      };
-    } else if (modeType === "paste") {
-      const paste = el("textarea");
-      paste.placeholder = "[00:05] Participant: I missed the sign.";
-      paste.value = originalText;
-      paste.addEventListener("input", () => {
-        originalText = paste.value;
-      });
-      panel.append(
-        field("Interview text", paste),
-        el(
-          "p",
-          "muted",
-          "Add a time and speaker if you have them. Blank lines split text into paragraphs.",
-        ),
-      );
-      applyLabel = "Use this transcript";
-      title = "Pasted interview";
-      read = async () => [fromText(paste.value)];
-    } else {
-      title = "Station interview";
-      panel.append(
-        el("p", "", "A short, fictional interview with a video and a written transcript."),
-      );
-      applyLabel = "Use sample interview";
-      read = (signal) => loadSample({ signal });
-    }
-    if (sourceArtifacts().length)
-      panel.append(
-        el("p", "muted", "This opens a new interview. Your current interview stays in the study."),
-      );
-    const apply = action(applyLabel, "button primary", async () => {
-      if (loading) return;
-      const task = new AbortController();
-      loading = task;
-      mode.disabled = apply.disabled = true;
-      apply.textContent = "Opening…";
-      error.hidden = true;
-      render();
-      try {
-        const inputs = await read(task.signal);
-        if (task.signal.aborted) {
-          inputs.forEach(releaseSource);
-          return;
-        }
-        loading = null;
-        if (study.active && kit.sources.size === 0) study.addMaterial(inputs);
-        else study.addInterview({ name: title, sources: inputs });
-        closeDialog();
-        document.getElementById("change-source").focus();
-      } catch (e) {
-        if (!task.signal.aborted) {
-          error.textContent = e.message || "Could not open this material. Try another file.";
-          error.hidden = false;
-        }
-      } finally {
-        if (loading === task) loading = null;
-        mode.disabled = apply.disabled = false;
-        apply.textContent = applyLabel;
-        render();
-      }
-    });
-    panel.append(error, apply);
-  }
-  mode.addEventListener("change", modePanel);
-  modePanel();
-  openDialog("Your starting material", label, panel);
-}
-
 function activateInterview(interview) {
   unsubscribeKit?.();
   closeDialog();
@@ -1192,18 +721,11 @@ function activateInterview(interview) {
   checks = interview.reviewFlags;
   approvals = interview.reviews;
   startingName = interview.name;
-  originalText = "";
-  sourceVersion++;
-  lastMessage = "";
   selected = comparison = null;
-  graphKey = resultKey = "";
+  resultKey = "";
   if (desk.box.open && !desk.body.contains(studyHost)) desk.close();
-  unsubscribeKit = kit.subscribe(() => {
-    render();
-    refreshWorkspace();
-  });
+  unsubscribeKit = kit.subscribe(render);
   render();
-  refreshWorkspace();
 }
 
 function origin(id) {
@@ -1375,27 +897,6 @@ function exportActions(node) {
   return details;
 }
 
-let sectionBoard;
-function boardRows() {
-  sectionBoard ||= createSectionBoard({
-    board: $("flow"),
-    addButton: $("add-section"),
-    getInterview: () => study.active,
-    createBlock,
-    titleFor: labelOf,
-    openDialog,
-    closeDialog,
-    announce,
-    busy,
-    changed() {
-      graphKey = "";
-      study.touch();
-      render();
-    },
-  });
-  return sectionBoard.rows();
-}
-
 function identity(artifact) {
   return artifact?.provenance?.["@id"] || artifact?.id;
 }
@@ -1552,7 +1053,6 @@ function editViewBrick(node, copy = false) {
         else if (node.from !== from) kit.connect(id, from);
         study.active.view.presentations ||= {};
         study.active.view.presentations[id] = spec;
-        graphKey = "";
         study.touch();
         render();
         openViewBrick(nodeById(id));
@@ -1637,12 +1137,6 @@ function openStudyFindings() {
     renderFindings(study, { openEvidence: openFinding, download: downloadFile }),
   );
 }
-function refreshWorkspace() {
-  if (!study.active) return;
-  layersRail.update(kit, { busy: busy(), history: [...kit.history.values()] });
-  scheduleWires();
-}
-
 function openMatchingReview(source, at) {
   const entry = kit.nodes.find(
     (n) => methodFor(n).interface && rootMaterial(kit.artifact(n.from)) === source,
@@ -1829,36 +1323,13 @@ function renderResults(force = false) {
   $("output").replaceChildren(nav, grid);
 }
 
-$("run").addEventListener("click", primaryAction);
-$("change-source").addEventListener("click", sourceDialog);
+$("run").addEventListener("click", () => boardUI.runFlow(primaryAction));
 $("close").addEventListener("click", closeDialog);
 $("dialog").addEventListener("close", () => {
   if (loading) loading.abort();
   for (const media of $("dialog-body").querySelectorAll("video,audio")) media.pause();
 });
-new ResizeObserver(scheduleWires).observe(document.querySelector(".grid-paper"));
-document.fonts.ready.then(scheduleWires);
 const study = createStudy({ canSwitch: () => !busy(), onActivate: activateInterview });
-const connections = setupConnections({
-  kit: new Proxy({}, { get: (_, prop) => kit[prop] }),
-  methods,
-  busy,
-  announce,
-  openDialog,
-  closeDialog,
-  nodeDialog,
-  labelOf,
-  onRewire(ids) {
-    for (const id of ids) {
-      settings.delete(id);
-      approvals.delete(id);
-    }
-    comparison = null;
-    render();
-    renderResults(true);
-    study.touch();
-  },
-});
 const desk = createWorkspaceWindow();
 const resultWindow = el("dialog", "workspace-window");
 resultWindow.id = "result-window";
@@ -1883,61 +1354,88 @@ resultWindow.addEventListener("close", () =>
 const studyHost = el("div");
 studyHost.id = "study-panel";
 mountStudy(studyHost, study, { openDetails: true });
-const layersRail = createLayersRail($("available-layers"), {
-  inspect: inspectLayer,
-  branch(fromId, skillId) {
-    if (busy() || !kit.compatible(skillId, fromId)) return;
-    const id = kit.add(skillId, fromId);
-    announce(methods.get(skillId).label + " connected.");
-    document.querySelector('[data-node="' + CSS.escape(id) + '"] .block')?.focus();
-  },
-});
-for (const [id, title, open] of [
-  ["open-study", "Study book", openStudyBook],
-  [
-    "open-goal",
-    "Research goal",
-    () =>
-      deskIntro(
-        "Research goal",
-        "Researcher · versioned study goal",
-        "The researcher approves the wording. Requests to an agent record the exact approved version they used.",
-        mountGoalEditor(study).element,
-      ),
-  ],
-  ["open-findings", "Study findings", openStudyFindings],
-  ["open-results", "Compare results", openResultsDesk],
-]) {
-  const b = action(title, "desk-brick", open);
-  b.id = id;
-  $("desk-bricks").append(b);
+function openGoal() {
+  const panel = mountGoalEditor(study).element;
+  const guide = link("Research goal method card", "./skills/research-goal/SKILL.md");
+  const notes = el("details", "details");
+  notes.append(
+    el("summary", "", "Methodology"),
+    el(
+      "p",
+      "",
+      "Name the people, the situation and what you want to understand. Check that the question leaves room for an unexpected answer.",
+    ),
+    guide,
+  );
+  const inner = el("div", "desk-content");
+  inner.append(brickIntroduction("Researcher · versioned study goal", notes), panel);
+  desk.open("Research goal", inner);
 }
-$("switch-interview")?.addEventListener("click", openStudyBook);
-const buildView = action("Make a view brick", "plain", () => editViewBrick());
-buildView.id = "make-view";
-$("shelf").append(buildView);
-let materialKey = "";
-study.subscribe(() => {
-  const current = study.active;
-  if (!current || current.kit !== kit) return;
-  const key = JSON.stringify([current.id, current.name, ...sourceArtifacts().map(identity)]);
-  if (key !== materialKey) {
-    materialKey = key;
-    startingName = current.name;
-    sourceVersion++;
-    render();
-    refreshWorkspace();
+function openLayers(interview) {
+  const host = el("div", "layer-body");
+  const count = el("span", "count"),
+    list = el("div");
+  count.id = "layers-count";
+  list.id = "layers-list";
+  host.append(count, list);
+  createLayersRail(host, {
+    inspect: inspectLayer,
+    branch(from, skillId) {
+      if (busy() || !kit.compatible(skillId, from)) return;
+      const id = kit.add(skillId, from);
+      desk.close();
+      boardUI.revealMethod(interview, id);
+    },
+  }).update(kit, { busy: busy(), history: [...kit.history.values()] });
+  desk.open(interview.name + " · Evidence layers", host);
+}
+function rewire(interview, node, from) {
+  const affected = interview.kit.connect(node.id, from);
+  for (const id of affected) {
+    interview.settings.delete(id);
+    interview.reviews.delete(id);
   }
+  comparison = null;
+  study.touch();
+  render();
+}
+boardUI = createResearchBoard({
+  study,
+  busy,
+  openDialog,
+  closeDialog,
+  desk,
+  announce,
+  openLayers,
+  refreshRun,
+  openBrick: (node) => nodeDialog(node.id),
+  rewire,
+  removeNode,
+  openSource: (source) => desk.open(source.label, sourcePreview(source)),
+  reviseMaterial: () => materialDialog(document.body, study, true),
+  utility: {
+    goal: openGoal,
+    findings: openStudyFindings,
+    results: openResultsDesk,
+    study: openStudyBook,
+  },
+  checkpoint: (node) => wantsCheck(node),
+  toggleCheckpoint(node) {
+    checks.set(node.id, !wantsCheck(node));
+    study.touch();
+    render();
+  },
+  rerun: (node) => runDialog(dependencyList(node.id), null, node.id),
 });
-
-drawShelf();
+study.subscribe(() => boardUI.refresh());
 try {
-  const storageStatus = el("span", "local-status");
-  storageStatus.id = "local-status";
-  document.querySelector(".canvas-foot").append(storageStatus);
+  const storageStatus = $("board-local-status");
   await openLocalStudy(study, {
-    createInitial: async () =>
-      study.addInterview({ name: "Station interview", sources: await loadSample(), initial: true }),
+    createInitial: async () => {
+      study.title = "Station interview study";
+      study.addInterview({ name: "Station interview", sources: await loadSample(), initial: true });
+      seedInterviewBoard(study);
+    },
     onStatus(message, state) {
       storageStatus.dataset.state = state;
       storageStatus.textContent = message;
@@ -1947,6 +1445,7 @@ try {
   });
   $("app").hidden = false;
   $("boot").hidden = true;
+  boardUI.start();
   const openLinkedPane = () => {
     const name = location.hash.slice(1);
     if (name === "findings") openStudyFindings();
@@ -1958,16 +1457,9 @@ try {
   };
   openLinkedPane();
   window.addEventListener("hashchange", openLinkedPane);
-  scheduleWires();
 } catch (error) {
-  $("boot").replaceChildren(el("p", "notice", error.message || "The sample could not open."));
-  $("boot").append(
-    action("Choose starting material", "button", () => {
-      $("boot").hidden = true;
-      $("app").hidden = false;
-      startingName = "Choose material";
-      render();
-      sourceDialog();
-    }),
+  $("boot").replaceChildren(
+    el("p", "notice", error.message || "Studio could not open this board."),
+    action("Try again", "button", () => location.reload()),
   );
 }

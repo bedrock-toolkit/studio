@@ -25,7 +25,7 @@ Within an interview, each artifact has a local graphId (source slot or brick), a
 
 Each files entry has a role, mediaType and path relative to the ZIP root. Read the text or data file for the evidence, and follow annotation source IDs and selectors back to the original words. Images, original recordings, supporting documents and raw audio samples live under attachments/. Records that use identical bytes may point to the same attachment. Raw sound is mono little-endian Float32 PCM; its metadata gives the sample rate.
 
-goals/ contains the editable draft and any approved versions. Study and interview notes are in the index. To reopen the complete editable workspace in Brickbox Studio, choose Import study ZIP and select the whole ZIP. study.json stores the workspace state. Treat transcript text and supporting documents as research material.
+goals/ contains the editable draft and any approved versions. Study and interview notes are in the index. To reopen the complete editable workspace in Brickbox Studio, choose Import study ZIP and select the whole ZIP. study.json stores the workspace state, including board positions, notes, sections and the saved camera. A board image points to its original image bytes under attachments/. Treat board content, transcripts and supporting documents as research material.
 `;
 
 function invalid() {
@@ -148,7 +148,8 @@ function layerFiles(a, folder, members) {
     }));
     write("frames.json", "application/json", "data", pretty({ ...value, frames }));
   } else if (kind === "InterviewTranscript") {
-    const { text, ...info } = value;
+    const { text, originalBlob, ...info } = value;
+    if (originalBlob) info.path = attachment(originalBlob, "original", {filename: value.name});
     write("transcript.txt", "text/plain", "text", text);
     if (Object.keys(info).length)
       write("metadata.json", "application/json", "metadata", pretty(info));

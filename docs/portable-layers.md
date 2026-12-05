@@ -8,7 +8,7 @@
 | `goals/` | The current draft and the text of each approved version. The version entries keep their IDs, approval times, origins and preceding version IDs. |
 | `layers/` | One directory per artifact inside its interview. Transcripts have plain text. Structured outputs use readable JSON or JSON-LD. Coded passages retain their W3C Web Annotation selectors. CSV and JSON-LD export bricks keep their native files. Each artifact with a provenance record includes that record as JSON-LD. |
 | `attachments/` | Original recordings and supporting files, frame images, and decoded audio samples. Matching bytes share one member even across interviews. Each binary filename begins with its SHA-256 digest. The index retains the supplied filename and media type. |
-| `study.json` | Studio’s editable workbench, including settings and graph connections. Open the whole ZIP in Studio to resume work. |
+| `study.json` | Studio’s editable workbench, including graph connections, board coordinates, camera, sections, notes and references to original image bytes. Open the whole ZIP in Studio to resume work. |
 
 **Which result did this code come from?** Find the annotation artifact and follow its `evidenceTargets` to the exact turn set it addresses. The W3C file’s `target.source.belongsTo` is the canonical identifier of those turns. A span’s text-position selector counts Unicode code points and its text-quote selector preserves the exact selected words. `derivedFrom` records the immediate computational input, which can differ from the evidence a reviewed code addresses. `revisionOf` links revised transcripts to their earlier source.
 

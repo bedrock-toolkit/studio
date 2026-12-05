@@ -103,20 +103,35 @@ def main():
             page.evaluate(read_check())
             page.on("dialog", lambda dialog: dialog.accept())
             panel = page.locator("#study-panel")
-            page.locator("#open-study").click()
-            panel.get_by_role("button", name="Add material").click()
-            dialog = page.get_by_role("dialog",name="Add material",exact=True)
-            dialog.get_by_label("Supporting files").set_input_files(documents)
-            dialog.get_by_role("button", name="Add material", exact=True).click()
-            dialog.wait_for(state="hidden")
-            files = panel.get_by_role("region", name="Supporting files")
-            assert files.get_by_role("button").count() == len(documents)
+            def open_folder():
+                page.locator('[data-material-drop="folder"]').first.press("Enter")
+                return page.locator(".material-folder")
+
+            def open_study():
+                page.locator("#board-file").click()
+                page.get_by_role("button", name="Study details and backups").click()
+
+            def close_workspace():
+                page.get_by_role("button", name="Back to workbench", exact=True).click()
+
+            folder = open_folder()
+            with page.expect_file_chooser() as picker:
+                folder.get_by_role("button", name="Add files", exact=True).press("Enter")
+            picker.value.set_files(documents)
+            folder.get_by_text("4 files added.", exact=True).wait_for()
+            files = folder.locator('.material-entry[data-source^="file-"]')
+            assert files.count() == 3   # .txt opens as a transcript with its original bytes.
             assert files.locator("object,embed,iframe,img,video,audio,script").count()==0
-            panel.get_by_role("button", name="Add material").click()
+            assert folder.evaluate("(p) => p.scrollWidth <= p.clientWidth + 1")
+            folder.get_by_role("button", name="Pair or revise transcript").click()
+            dialog = page.get_by_role("dialog",name="Add material",exact=True)
             dialog.get_by_label("Or paste a transcript").fill("Revised: We found the sign.")
             dialog.get_by_label("Transcript version").select_option(index=1)
             dialog.get_by_role("button",name="Add material",exact=True).click()
             dialog.wait_for(state="hidden")
+            if page.locator("#workspace-dialog").is_visible():
+                close_workspace()
+            open_study()
             assert not page.evaluate("window.executedFile === true")
             assert not any("support-file-network-trap" in url for url in seen)
             assert page.evaluate("document.documentElement.scrollWidth <= 390")
@@ -129,18 +144,22 @@ def main():
                 assert archive.testzip() is None
             page.reload()
             page.locator("#app").wait_for()
-            page.locator("#open-study").click()
+            open_study()
             picker = panel.locator("input[type=file][accept*=zip]")
             picker.set_input_files(path)
             panel.get_by_text("Study opened.",exact=True).wait_for()
+            close_workspace()
+            folder = open_folder()
             for item in documents:
                 with page.expect_download() as original:
-                    files.get_by_role("button", name="Download "+item["name"], exact=True).click()
+                    folder.get_by_role("button", name="Download "+item["name"], exact=True).click()
                 assert original.value.suggested_filename == item["name"]
                 assert Path(original.value.path()).read_bytes() == item["buffer"]
+            close_workspace()
+            open_study()
             picker.set_input_files({"name":"legacy.zip","mimeType":"application/zip","buffer":legacy_study()})
             page.get_by_text("Original study", exact=True).first.wait_for()
-            assert files.get_by_role("button").count() == 0
+            assert panel.get_by_role("region", name="Supporting files").get_by_role("button").count() == 0
             panel.get_by_role("button", name="Clear study from this device").click()
             panel.get_by_text("Local study cleared. A new, empty interview is open.",exact=True).wait_for()
             assert panel.get_by_label("Current interview",exact=True).locator("option:checked").inner_text()=="Interview 1"
