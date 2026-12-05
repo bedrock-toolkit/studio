@@ -32,7 +32,7 @@ SETUP = """async () => {
       study.interviews.push({id:'i'+i,name:'Interview '+(i+1),kit,settings:new Map(),reviews:new Map(),reviewFlags:new Map(),view:{}});
     }
     const entries=describeFlows(study), edges=flowEdges(study);
-    assert(entries.length===30 && edges.length===20,'Missing interview trees or edges');
+    assert(entries.length===35 && edges.length===20,'Missing interview trees or edges');
     const byKey=new Map(entries.map(e=>[e.key,e]));
     assert(byKey.size===entries.length,'Node IDs collided across interviews');
     for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
@@ -44,6 +44,12 @@ SETUP = """async () => {
       assert(a.interview===b.interview && b.node.from===edge.inputId,'A wire crossed interviews or lost its source');
       assert(b.x-a.x-a.width>=64,'No room to inspect the wire');
       if(!a.node)assert(a.interview.kit.sources.has(edge.inputId),'Folder wire lost material identity');
+    }
+    const collections=entries.filter(e=>e.kind==="collection");
+    assert(collections.length===5 && collections.every(e=>e.summary.results===0),"Invented or missing collection");
+    for(const box of collections){
+      const own=entries.filter(e=>e.interview===box.interview && e!==box);
+      assert(own.every(e=>box.x>=e.x+e.width+64),"Collection is not at the output end of its interview");
     }
     assert(!edges.some(e=>e.to.endsWith(':loose')),'Invented wire to disconnected step');
     for(let i=1;i<5;i++){
@@ -105,6 +111,10 @@ def main():
                 input_port = page.locator('[data-key="method:i0:questions"] [data-flow-port="input"]')
                 wire = page.locator('[data-to="method:i0:questions"]')
                 expect(page.locator(".flow-edge")).to_have_count(4)
+                trails = page.locator(".collection-trail")
+                expect(trails).to_have_count(3)  # turns, questions and quotes. The viewer produces no artifact.
+                expect(trails.locator('[tabindex], [role="button"], .flow-disconnect')).to_have_count(0)
+                expect(page.locator('.collection-trail[data-from="method:i0:loose"]')).to_have_count(0)
                 labels = page.locator('.flow-wire-label[visibility="visible"] text')
                 assert sorted(labels.all_text_contents()) == ["Transcript", "Video"]
                 expect(page.locator('[data-to="method:i0:review"] .flow-wire-hit title')).to_have_text(

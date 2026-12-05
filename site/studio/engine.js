@@ -167,7 +167,7 @@ export function checkArtifact(artifact) {
 export async function runSkill(
   skillId,
   input,
-  { signal, onProgress = () => {}, options = {} } = {},
+  { signal, onProgress = () => {}, options = {}, artifacts = [] } = {},
 ) {
   const skill = method(skillId);
   if (!accepts(skill.inputs, input?.type))
@@ -177,13 +177,13 @@ export async function runSkill(
   const adapter = await import(`./skills/${skill.id}/skill.js`);
   signal?.throwIfAborted();
   const started = new Date().toISOString();
-  const value = await adapter.run(input, { signal, onProgress, options });
+  const value = await adapter.run(input, { signal, onProgress, options, artifacts });
   signal?.throwIfAborted();
   const id = "urn:uuid:" + crypto.randomUUID();
   const result = {
     id,
     type: skill.output,
-    label: typeLabel(skill.output),
+    label: adapter.resultLabel?.(value) || typeLabel(skill.output),
     value,
     provenance: {
       "@context": {
@@ -200,7 +200,7 @@ export async function runSkill(
         "prov:startedAtTime": started,
         "prov:endedAtTime": new Date().toISOString(),
         "schema:softwareVersion": skill.version,
-        "schema:additionalProperty": Object.entries(options).map(([name, value]) => ({
+        "schema:additionalProperty": Object.entries(adapter.provenanceParameters?.(value) || options).map(([name, value]) => ({
           "@type": "schema:PropertyValue",
           "schema:name": name,
           "schema:value": value,
@@ -243,6 +243,7 @@ export function createStudio() {
   const history = new Map();
   const listeners = new Set();
   let active;
+  let frameSave;
   const emit = () => listeners.forEach((callback) => callback());
   const node = (id) => nodes.find((item) => item.id === id);
   const artifact = (id) => sources.get(id) || node(id)?.output || null;
@@ -311,7 +312,7 @@ export function createStudio() {
     const artifact = item.output;
     history.set(artifact.id, {
       id: artifact.id, nodeId: item.id, skillId: item.skillId,
-      label: method(item.skillId).label, fromId: artifact.provenance["prov:wasDerivedFrom"]["@id"],
+      label: item.skillId === "select-frames" ? artifact.label : method(item.skillId).label, fromId: artifact.provenance["prov:wasDerivedFrom"]["@id"],
       artifact,
     });
   }
@@ -341,6 +342,10 @@ export function createStudio() {
     });
   }
   function cancel(notify = true) {
+    if (frameSave) {
+      frameSave.abort();
+      frameSave = null;
+    }
     if (!active) return;
     active.controller.abort();
     clear(active.item);
@@ -396,10 +401,66 @@ export function createStudio() {
     for (let i = nodes.length - 1; i >= 0; i--) if (ids.has(nodes[i].id)) { preserve(nodes[i]); nodes.splice(i, 1); }
     emit();
   }
-  async function run(id, options = {}) {
+  // Prepare the selected pixels and provenance before touching the board. A failed
+  // save, an obsolete editor, or an interrupted import must leave the last result intact.
+  async function saveSelectedFrames(from, selection, id) {
+    const input = sources.get(from);
+    const previous = id == null ? null : node(id);
+    if (active || frameSave) throw Error("Let the current save or run finish first.");
+    if (
+      !input ||
+      input.type !== namespace + "InterviewVideo" ||
+      (id != null &&
+        (!previous ||
+          previous.skillId !== "select-frames" ||
+          (previous.from != null && previous.from !== from)))
+    )
+      throw Error("Choose the video connected to this frame selection.");
+    const oldOutput = previous?.output,
+      oldFrom = previous?.from;
+    const artifacts = [
+      ...sources.values(),
+      ...nodes.map((n) => n.output).filter(Boolean),
+      ...[...history.values()].map((layer) => layer.artifact),
+    ];
+    const controller = new AbortController();
+    frameSave = controller;
+    let output;
+    try {
+      output = await runSkill("select-frames", input, {
+        options: selection,
+        artifacts,
+        signal: controller.signal,
+      });
+      controller.signal.throwIfAborted();
+    } finally {
+      if (frameSave === controller) frameSave = null;
+    }
+    if (
+      active ||
+      sources.get(from) !== input ||
+      (previous &&
+        (node(id) !== previous || previous.output !== oldOutput || previous.from !== oldFrom))
+    )
+      throw Error("This selection changed. Open the brick again before saving.");
+    if (previous) {
+      const affected = descendants(id);
+      for (const child of nodes) if (affected.has(child.id)) clear(child);
+    }
+    const target = previous || { id: crypto.randomUUID(), skillId: "select-frames" };
+    Object.assign(target, { from, output, status: "done", message: "", fraction: 1 });
+    if (!previous) nodes.push(target);
+    emit();
+    return target;
+  }
+  async function run(id, options) {
     const item = node(id);
     if (!item) throw new Error("Choose a brick on the board.");
-    if (active) throw new Error("Let the running brick finish, or stop it first.");
+    if (item.skillId === "select-frames") {
+      const saved = await saveSelectedFrames(item.from, options ?? item.output?.value, id);
+      return saved.output;
+    }
+    if (active || frameSave) throw new Error("Let the running brick finish, or stop it first.");
     if (!isAttached(id)) throw new Error("Connect this branch to starting material first.");
     const input = artifact(item.from);
     if (!input) throw new Error("Run the brick before this one first.");
@@ -443,7 +504,7 @@ export function createStudio() {
   return {
     sources,
     nodes,
-    history, restoreHistory,
+    history, restoreHistory, saveSelectedFrames,
     artifact,
     compatible,
     canConnect,

@@ -42,6 +42,7 @@ BOOT = """async () => {
       const image=addItem(study.board,await imageItem(new File([photo],'sign.webp',{type:'image/webp'})),{x:80,y:8});
       for (const [i,r] of study.interviews.entries()){
         place(study.board,'folder:'+r.id,{x:300*i,y:60});
+        place(study.board,'collection:'+r.id,{x:300*i+540,y:64});
         for (const n of r.kit.nodes) place(study.board,'method:'+r.id+':'+n.id,{x:300*i+260,y:80});
       }
       study.board.pendingSections=[{id:crypto.randomUUID(),title:'Old section',interviewId:first.id,members:[first.kit.nodes[0].id]}];
@@ -81,7 +82,7 @@ REMOVE = """async () => {
     assert(study.removeInterview(first.id) && study.active===second,'Wrong next active interview');
     assert(first.kit.sources.size===0 && !first.kit.nodes.length && !first.kit.history.size,'Retained deleted graph');
     assert(!study.board.pendingSections && !Object.keys(study.board.positions).some(k=>k.includes(first.id)), 'Retained deleted positions');
-    assert(study.board.positions['folder:'+second.id] && second.kit.nodes[0].output.id===keptOutput,'Touched sibling steps');
+    assert(study.board.positions['folder:'+second.id] && study.board.positions['collection:'+second.id].x===840 && second.kit.nodes[0].output.id===keptOutput,'Touched sibling steps or collected files');
     assert(!revoked.includes(shared) && (await fetch(shared)).ok,'Revoked a sibling recording');
     const changed=activations.length;
     assert(changed===calls+1 && study.removeInterview(third.id) && activations.length===changed,'Deleting an inactive folder switched interviews');

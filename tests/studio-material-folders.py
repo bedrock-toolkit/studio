@@ -32,6 +32,7 @@ SETUP = """async () => {
     const statuses=[];
     const callbacks = {
       study,interview:first,onBranch(id){window.picked=id;},
+      onChooseFrames(interview){window.framesInterview=interview.id;},
       onStatus(text,state){statuses.push({text,state});},
     };
     const folder = createMaterialFolder(callbacks);
@@ -59,6 +60,7 @@ def exercise(page, media):
     page.evaluate(SETUP)
     folder = page.locator(".material-folder")
     target = "#closed-folder"
+    assert folder.get_by_role("button", name="Choose frames").count() == 0
     caption = b"\xef\xbb\xbfWEBVTT\r\n\r\n00:00:00.010 --> 00:00:00.090\r\n<v Jo>Hello.</v>\r\n"
     through_drop = [
         transfer("station.mp4", "", media),
@@ -67,7 +69,8 @@ def exercise(page, media):
     ]
     page.evaluate(DROP, [target, through_drop])
     page.wait_for_function("session.first.kit.sources.size===4")
-    assert page.evaluate("session.study.active === session.second")
+    folder.get_by_role("button", name="Choose frames", exact=True).press("Enter")
+    assert page.evaluate("framesInterview === session.first.id && session.study.active === session.second")
     sample = Path(__file__).resolve().parents[1] / "site/studio/samples/station-poster.webp"
     pcm = io.BytesIO()
     with wave.open(pcm, "wb") as w:
@@ -121,6 +124,30 @@ def exercise(page, media):
     first_revision = page.evaluate("[...session.first.kit.sources.keys()].at(-1)")
     pair(first_revision, "video")
     page.wait_for_function("session.first.kit.sources.size===10")
+    # Reconnect one brick to the other same-name recording's transcript. Both versions
+    # must continue to identify the recording they actually used.
+    versions = page.evaluate("""async ([earlier, current]) => {
+      const {study,first}=session;
+      const node=first.kit.add('turns',earlier);
+      const older=await first.kit.run(node);
+      first.kit.connect(node,current);
+      const newer=await first.kit.run(node);
+      study.touch();
+      return {older:older.id,newer:newer.id,node};
+    }""", [first_revision,page.evaluate("[...session.first.kit.sources.keys()].at(-1)")])
+    current = folder.locator(f'[data-result="{versions["newer"]}"]')
+    assert "From station.mp4 (1) · Version 2 (current)" in current.inner_text()
+    history = folder.locator(".folder-history")
+    history.locator("summary").first.click()
+    older = history.locator(f'[data-result="{versions["older"]}"]')
+    assert "From station.mp4 (2) · Version 1" in older.inner_text()
+    # Don't turn an archived result into an input on the live graph.
+    assert older.get_by_role("button",name="Connect Speaker turns",include_hidden=True).count()==0
+    recording = page.evaluate("picked")
+    current.locator("summary").click()
+    current.get_by_role("button",name="Connect Speaker turns",exact=True).click()
+    assert page.evaluate("picked") == versions["node"]
+    page.evaluate("id=>window.picked=id",recording)
     # Reopen through actual ZIP reader. The caption and original bytes, all graph IDs,
     # selection and recording metadata survive; an explicit second folder can then be created.
     result = page.evaluate("""async () => {
@@ -162,6 +189,24 @@ def live_board(page, media):
     panel = page.locator(".material-folder")
     # File reading is asynchronous. Opening a folder immediately after dropping
     # should include the new files, even if its first render was earlier.
+    # Open the collected folder's primary action, save frames from the second
+    # recording, and find the named result alongside the exact original file.
+    from playwright.sync_api import expect
+    desk = page.locator("#workspace-dialog")
+    expect(panel.get_by_role("button", name="Open second-session.mp4 (2)",exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Choose frames",exact=True).click()
+    selector = desk.get_by_role("combobox", name="Recording",exact=True)
+    selector.select_option(label="second-session.mp4 (2)")
+    chosen_recording = selector.input_value()
+    desk.get_by_role("button", name="Keep this frame",exact=True).click()
+    desk.get_by_label("Set name").fill("Platform departure")
+    desk.get_by_role("button", name="Save frames",exact=True).click()
+    expect(desk).to_be_hidden()
+    page.locator('.board-item[data-kind="collection"]').first.press("Enter")
+    selected = panel.get_by_role("region",name="Brick results").locator(".material-entry").filter(has_text="Platform departure")
+    expect(selected).to_contain_text("1 frame · From second-session.mp4 (2)")
+    assert selected.locator("img").evaluate("async img => {await img.decode(); return img.naturalWidth===64;}")
+    expect(panel.get_by_role("region",name="Source files")).to_contain_text("second-session.mp4 (1)")
     panel.get_by_label("More actions for second-session.mp4 (2)",exact=True).click()
     connect = panel.get_by_role("button", name="Connect second-session.mp4 (2)",exact=True)
     connect.wait_for(timeout=4000)
@@ -181,6 +226,9 @@ def live_board(page, media):
     assert len(siblings)==2 and siblings[1]["id"]==second_id
     matched=[n for n in interview["nodes"] if n["skillId"]=="audio" and n["from"]==second_id]
     assert len(matched)==1 and siblings[0]["id"]!=second_id
+    frame = next(n for n in interview["nodes"] if n["skillId"]=="select-frames")
+    assert frame["from"] == second_id and chosen_recording == siblings[1]["provenance"]["@id"]
+    assert frame["output"]["provenance"]["prov:wasDerivedFrom"]["@id"]==chosen_recording
 
 
 def earlier_evidence(page):
@@ -248,7 +296,7 @@ def main():
             earlier_evidence(history)
             browser.close()
         server.shutdown()
-    print("Folder picker/drop, two identically named MP4s, exact-source branching, caption originals, image preview, error recovery and ZIP round-trip passed.")
+    print("Folder picker/drop, manual frames from a named duplicate, version lineage, exact-source branching, originals, error recovery and ZIP round-trip passed.")
 
 
 if __name__ == "__main__":

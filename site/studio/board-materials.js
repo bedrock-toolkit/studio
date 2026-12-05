@@ -1,5 +1,5 @@
 import { catalog, namespace } from "./engine.js";
-import { interviewArtifacts } from "./layers-ui.js";
+import { artifactAncestry, interviewArtifacts } from "./layers-ui.js";
 import {
   downloadSupportingFile,
   fromText,
@@ -263,6 +263,7 @@ export function createMaterialFolder({
   nodeId,
   onInspect,
   onBranch,
+  onChooseFrames,
   busy,
   onStatus = () => {},
 }) {
@@ -276,6 +277,8 @@ export function createMaterialFolder({
   picker.multiple = true;
   picker.hidden = true;
   const actions = make("div", "folder-intake");
+  const chooseFrames = action("Choose frames", () => onChooseFrames(interview));
+  chooseFrames.classList.add("folder-choose-frames");
   actions.append(
     pick,
     action("Paste text", () => openEditor()),
@@ -365,7 +368,7 @@ export function createMaterialFolder({
     editor.append(form);
     text.focus();
   }
-  function fileOptions(entry, name, recordings) {
+  function rowOptions(entry, name, recordings, detailId) {
     const source = entry.artifact;
     const details = make("details", "material-options");
     const more = make("summary", "", "•••");
@@ -373,11 +376,15 @@ export function createMaterialFolder({
     more.title = "More actions";
     details.append(more);
     const menu = make("div", "material-options-body");
-    if (onBranch && catalog.some((m) => interview.kit.compatible(m.id, source.id)))
-      menu.append(action("Connect a brick", () => onBranch(source.id), "Connect " + name));
-    const download = fileDownload(source);
+    const inputId = entry.inputId || entry.id;
+    if (onBranch && catalog.some((m) => interview.kit.compatible(m.id, inputId))) {
+      const connect = action("Connect a brick", () => onBranch(inputId), "Connect " + name);
+      connect.setAttribute("aria-describedby", detailId);
+      menu.append(connect);
+    }
+    const download = entry.kind === "file" && fileDownload(source);
     if (download) menu.append(action("Download original", download, "Download " + name));
-    if (kindOf(source) === "InterviewTranscript") {
+    if (entry.kind === "file" && kindOf(source) === "InterviewTranscript") {
       menu.append(
         action("Revise transcript", () => {
           details.open = false;
@@ -433,13 +440,19 @@ export function createMaterialFolder({
     details.append(menu);
     return details;
   }
-  function row(entry, recordings, all) {
+  // The graph edge can change on a rerun. Use the parents saved with each result
+  // to identify the recording and earlier transcript versions it actually used.
+  function row(entry, recordings, context) {
+    const { byId, versionedNodes } = context;
     const source = entry.artifact,
       file = entry.kind === "file";
     const name = file ? sourceChoiceLabel(interview, source) : source.label;
     const [type, symbol] = file ? fileRole(source) : [entry.method.label, entry.method.id];
     const duration = source.value.duration;
-    let detail = type;
+    const frameSet = !file && kindOf(source) === "VideoFrames" ? source.value.frames : null;
+    let detail = frameSet
+      ? frameSet.length + (frameSet.length === 1 ? " frame" : " frames")
+      : type;
     if (file && Number.isFinite(duration))
       detail +=
         " · " +
@@ -447,8 +460,16 @@ export function createMaterialFolder({
         ":" +
         String(Math.floor(duration % 60)).padStart(2, "0");
     if (file && type === "Captions") detail += " · " + source.value.segments.length + " cues";
-    if (!file && (entry.earlier || all.some((r) => r.nodeId === entry.nodeId && r.earlier)))
-      detail += " · Version " + entry.version + (entry.earlier ? "" : " (current)");
+    const origin = artifactAncestry(entry, byId, "prov:wasDerivedFrom").at(-1);
+    if (origin !== entry && origin.kind === "file")
+      detail += " · From " + sourceChoiceLabel(interview, origin.artifact);
+    const hasVersions = file
+      ? entry.earlier || source.provenance["prov:wasRevisionOf"]
+      : versionedNodes.has(entry.nodeId);
+    if (hasVersions) {
+      const version = file ? artifactAncestry(entry, byId, "prov:wasRevisionOf").length : entry.version;
+      detail += " · Version " + version + (entry.earlier ? "" : " (current)");
+    }
     const li = make("li", "material-entry");
     if (file) li.dataset.source = entry.id;
     else li.dataset.result = entry.canonical;
@@ -474,15 +495,20 @@ export function createMaterialFolder({
     button.className = "material-open";
     if (!onInspect) button.setAttribute("aria-expanded", "false");
     const glyph = make("span", "material-glyph");
-    if (file && type === "Video" && source.value.poster) {
+    const frame = frameSet?.[0]?.url;
+    let thumbnail = file && type === "Video" && source.value.poster;
+    if (typeof frame === "string" && /^data:image\/(?:png|jpeg);base64,/.test(frame))
+      thumbnail = frame;
+    if (thumbnail) {
       const poster = make("img");
       poster.alt = "";
-      poster.src = source.value.poster;
+      poster.src = thumbnail;
       glyph.append(poster);
     } else {
       const names = {
         audio: "pitch",
         yin: "pitch",
+        "select-frames": "frames",
         "code-passages": "code",
         "export-csv": "export",
         "export-jsonld": "export",
@@ -490,25 +516,24 @@ export function createMaterialFolder({
       glyph.append(icon(names[symbol] || symbol));
     }
     const text = make("span", "material-name");
-    text.append(make("strong", "", name), make("small", "", detail));
+    const description = make("small", "", detail);
+    description.id = "material-" + crypto.randomUUID();
+    text.append(make("strong", "", name), description);
+    button.setAttribute("aria-describedby", description.id);
     button.append(glyph, text);
     li.append(button);
-    if (file) {
-      const opts = fileOptions(entry, name, recordings);
-      if (opts) li.append(opts);
-    }
+    const opts = rowOptions(entry, name, recordings, description.id);
+    if (opts) li.append(opts);
     return li;
   }
-  function group(title, entries, empty, recordings, all, tools) {
+  function group(title, entries, empty, recordings, context) {
     const g = make("section", "folder-group");
     g.setAttribute("aria-label", title);
     const head = make("header", "folder-group-head");
     head.append(make("h3", "", title));
-    if (tools) head.append(actions);
     g.append(head);
-    if (tools) g.append(editor);
     const list = make("ul", "material-list");
-    for (const entry of entries) list.append(row(entry, recordings, all));
+    for (const entry of entries) list.append(row(entry, recordings, context));
     if (!entries.length) list.append(make("li", "material-empty", empty));
     g.append(list);
     return g;
@@ -532,27 +557,37 @@ export function createMaterialFolder({
       ["InterviewVideo", "AudioRecording"].includes(kindOf(s)),
     );
     const children = [];
-    if (showFiles)
-      children.push(
+    const context = {
+      byId: new Map(entries.map((entry) => [entry.canonical, entry])),
+      versionedNodes: new Set(entries.filter((entry) => entry.earlier).map((entry) => entry.nodeId)),
+    };
+    const ledger = make("div", "folder-contents");
+    if (showFiles) {
+      const hasVideo = recordings.some((s) => kindOf(s) === "InterviewVideo");
+      if (!section && !nodeId && hasVideo && onChooseFrames) actions.prepend(chooseFrames);
+      else chooseFrames.remove();
+      children.push(actions, editor);
+      ledger.append(
         group(
-          "Files",
+          "Source files",
           current.filter((e) => e.kind === "file"),
           "Drop a recording, transcript or document here.",
           recordings,
-          all,
-          true,
+          context,
         ),
       );
+    }
     if (showResults)
-      children.push(
+      ledger.append(
         group(
-          "Results",
+          "Brick results",
           current.filter((e) => e.kind === "result"),
           "Run a brick to see its result here.",
           recordings,
-          all,
+          context,
         ),
       );
+    if (ledger.children.length) children.push(ledger);
     let past = all.filter(
       (e) =>
         e.earlier &&
@@ -560,14 +595,14 @@ export function createMaterialFolder({
     );
     if (section === "history")
       children.push(
-        group("Earlier versions", past.reverse(), "No earlier versions yet.", recordings, all),
+        group("Earlier versions", past.reverse(), "No earlier versions yet.", recordings, context),
       );
     else if (past.length) {
       const history = make("details", "folder-history");
       history.open = oldHistory ?? Boolean(nodeId);
       history.append(make("summary", "", "Earlier versions (" + past.length + ")"));
       const list = make("ul", "material-list");
-      for (const entry of past.reverse()) list.append(row(entry, recordings, all));
+      for (const entry of past.reverse()) list.append(row(entry, recordings, context));
       history.append(list);
       children.push(history);
     }

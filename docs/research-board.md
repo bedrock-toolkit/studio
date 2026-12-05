@@ -1,12 +1,20 @@
 # A canvas for interview research
 
-Studio opens on a fictional station interview. The folder holds the original recording and captions. Follow the caption wire to the turn parser, then to the questions it found. The separate interview viewer opens the video and the words together. The yellow note poses a question about the example. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
+The fictional station interview opens with a video and captions. Try following the participant’s words back to the moment they describe. [Open Studio](https://bedrock-toolkit.github.io/studio/studio/)
 
-## Where the files go
+## From a recording to a frame
 
-A folder holds what you brought to the interview. A brick keeps what it made. For example, **Split speaker turns** reads the captions and creates a list of who spoke when. **Review questions** reads that list. You can still open the recording, the captions and the list after the questions are ready.
+1. **Start with the originals.** Open the interview folder for the video and captions. Different methods can work on the same interview. **Split speaker turns** reads the captions. **Take out the sound** reads the video and produces the audio that **Trace the pitch** needs.
+2. **Follow what each brick makes.** A processing connection gives a method its input. A line to **Collected files** shows where a file is kept. Each result joins the originals there and keeps its link to the brick that made it. On a large board, use **More actions → Show collected files** on a finished brick to go straight to the folder. Saving a result in the folder doesn’t run the other methods.
+3. **Choose a moment.** Open **Choose frames** from **Collected files**. Play or scrub the video. A timed passage or a pitch point from the same recording can take you straight to it. Choose **Keep this frame** to capture the picture on screen. Save the set to return to the stills and their source times.
+
+To keep working from a file, select **Collected files** and choose **Add a brick**. The list shows methods that can use an original or a finished result. Studio connects the only matching input automatically. If several fit, you choose the file. The processing connection still points to the exact source or brick that made the result.
+
+Choose frames needs a video the browser can play. You can pick frames with just the video. Captions need timestamps to take you to a moment. Pitch estimates can be missing or unreliable, especially when people speak over each other. Use the curve to find a moment to watch and listen to before interpreting it.
 
 “Evidence layers” was the old name for these files, results and their history. A saved result remembers the exact file or result it used. This matters when you replace a transcript and later want to see which words you used for an earlier finding. [Portable study format](portable-layers.md)
+
+When a pitch track has a rise or fall of at least three semitones between adjacent voiced readings, **Next pitch change** jumps to the later reading. It skips gaps. You decide whether to keep that picture. A jump can also come from a different speaker or a tracking error. [Selection rule and limits](../site/studio/skills/select-frames/SKILL.md)
 
 ## Working on the board
 
@@ -37,6 +45,8 @@ Positions belong to the study. Results and connections belong to individual inte
 
 ## What was checked
 
+- At 1440px and 390px in Chromium, we used **Add a brick** on the collection to extract sound from the station recording. Once that sound was available, the collection offered **Trace the pitch**. We kept one frame from a timed caption and one from a pitch measurement. After reload, both pictures still cited their inputs, and the set could feed an interview review. Automated WCAG A/AA checks found no violations on the tested board, folder or picker. [Completed flow](review/collected-flow.webp) · [Choosing frames](review/choose-frames.webp) · [Phone layout](review/choose-frames-phone.webp) · [End-to-end test](../tests/studio-collect-and-use.py)
+- Tests with two identically named videos checked that each set kept the intended recording. ZIP export and import preserved the saved pixels. A change to a pitch result left the saved set linked to the earlier pitch version used for that choice. [Source and archive checks](../tests/studio-frame-selection.py) · [Playback and capture tests](../tests/studio-frame-picker.py)
 - On the fictional station interview, running **Split speaker turns** also finished **Review questions**. One click on its paper showed the four speaking turns with their times. The source link opened the original captions. A separate rerun check followed an older question result back to its original turns, captions and recording, then opened the recording at the caption’s time. The folder and result fit at 390px. Automated WCAG A/AA checks on the board, open folder, result and library returned no violations at 1440px and 390px. [Pile and version checks](../tests/studio-file-piles.py) · [Finished flow](review/board-with-results.webp) · [Folder on a phone](review/folder-files-phone.webp) · [Result on a phone](review/brick-result-phone.webp)
 - A real secondary click opened the object menu. Keyboard checks covered Shift+F10, arrows, Escape and focus restoration. Disconnect kept the two bricks. Removing a section kept its contents. Removing the last interview, saving, reloading and adding a fresh folder kept the user’s other board objects. [Context menu on a 390px board](review/canvas-menu-phone.webp) · [Menu tests](../tests/studio-context-menu.py) · [Deletion and storage tests](../tests/studio-remove-interview.py)
 - Running from a method prepared its missing inputs, followed connected bricks, paused for approval and left unrelated branches and other interviews alone. Tests also covered stopping and retrying a run after a simulated package download failure. [Scoped run and approval tests](../tests/studio-checkpoints.py)

@@ -28,7 +28,7 @@ export function createLibrary(host, { choose, drag }) {
     host.classList.remove("placing-brick");
     anchor?.setAttribute("aria-expanded", "false");
   }
-  function open(origin, { interview, from } = {}) {
+  function open(origin, { interview, from, collected } = {}) {
     anchor = origin;
     origin?.setAttribute("aria-expanded", "true");
     const header = el("div", "board-library-head");
@@ -47,7 +47,11 @@ export function createLibrary(host, { choose, drag }) {
     const searchLabel = el("label", "brick-search-label", "Find a brick");
     searchLabel.htmlFor = search.id;
     const list = el("div", "board-library-list");
-    const methods = catalog.filter((m) => !from || interview?.kit.compatible(m.id, from));
+    const context = { interview, from, fromCollection: Boolean(collected) };
+    const inputs = collected || (from ? [from] : null);
+    const methods = catalog.filter(
+      (m) => !inputs || inputs.some((id) => interview.kit.compatible(m.id, id)),
+    );
     const groups = new Map(Object.values(familyNames).map((name) => [name, []]));
     for (const m of methods) {
       const name = familyNames[m.family] || m.family;
@@ -61,7 +65,7 @@ export function createLibrary(host, { choose, drag }) {
         glyph: m.id,
       });
     }
-    if (!from)
+    if (!inputs)
       groups.set(
         "Study tools",
         Object.entries(utilities).map(([utility, [name, glyph]]) => ({
@@ -98,10 +102,10 @@ export function createLibrary(host, { choose, drag }) {
           b.append(brickGlyph(m.glyph), copy, plus);
           b.onclick = () => {
             close();
-            choose(m.id, { interview, from });
+            choose(m.id, context);
           };
           b.ondragstart = (e) => {
-            drag(e, m.id, { interview, from });
+            drag(e, m.id, context);
             requestAnimationFrame(() => host.classList.add("placing-brick"));
           };
           b.ondragend = () => host.classList.remove("placing-brick");

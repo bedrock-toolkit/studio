@@ -9,6 +9,8 @@ import {
 import { createCodingEditor } from "./coding-ui.js";
 import { catalog, createStudio, readMethod } from "./engine.js";
 import { loadSample } from "./source.js";
+import { createFramePicker } from "./frame-picker.js";
+import { saveFrameSelection } from "./frame-selection.js";
 
 import { createStudy, mountStudy } from "./study.js";
 import { renderArtifact } from "./views.js";
@@ -244,6 +246,7 @@ function decisionHistory(node) {
 }
 
 const choiceLabels = {
+  "select-frames": "Choose frames",
   quotes: "Choose a turn",
   "code-passages": "Code passages",
   "label-speakers": "Label speakers",
@@ -256,6 +259,8 @@ function needsChoice(node, interview = study.active) {
   if (!input || node.output || pendingAncestor(node, interview)) return false;
   const choice = choiceFor(node, interview);
   switch (node.skillId) {
+    case "select-frames":
+      return true;
     case "quotes":
       return !!input.value.turns?.length && !Number.isInteger(choice?.index);
     case "code-passages":
@@ -469,7 +474,7 @@ async function execute(job) {
     const last = job.ids.at(-1);
     selected = job.compareTo || last;
     comparison = job.compareTo ? last : null;
-    announce("Finished running " + job.scope + ".");
+    announce("Results are in Collected files for " + study.active.name + ".");
     renderResults(true);
     if (job.compareTo) openResultsDesk();
   } catch (error) {
@@ -593,6 +598,18 @@ function nodeDialog(id) {
   if (method.interface) return openViewBrick(node);
   const input = kit.artifact(node.from);
   const pending = pendingAncestor(node);
+  const manualFrames = node.skillId === "select-frames";
+  if (manualFrames && input && !node.output && !busy() && !pending) {
+    const job = pauseForCurrentKit();
+    return openFramePicker(study.active, {
+      nodeId: id,
+      onSaved(savedId) {
+        if (job?.at === savedId && kit === job.owner) execute(job);
+        else if (awaitsReview(node)) nodeDialog(id);
+        else boardUI.revealMethod(study.active, id);
+      },
+    });
+  }
   const interactive = choiceLabels[node.skillId] && node.skillId !== "quotes";
   const editor =
     interactive && input && !busy() && !pending && !awaitsReview(node)
@@ -716,6 +733,14 @@ function nodeDialog(id) {
       });
       children.push(field("Turn to keep", pick));
       controls.append(keep);
+    }
+    if (manualFrames && node.output && !pending) {
+      controls.append(
+        action("Edit selected frames", "button", () => {
+          closeDialog();
+          openFramePicker(study.active, { nodeId: id });
+        }),
+      );
     }
     if (controls.childElementCount) children.push(controls);
   }
@@ -942,6 +967,7 @@ function layerName(artifact) {
 }
 
 function optionsFor(node) {
+  if (node.skillId === "select-frames") return node.output?.value || {};
   if (node.skillId !== "review") {
     const { inputId, draftReview, ...methodOptions } = choiceFor(node) || {};
     return methodOptions;
@@ -1231,8 +1257,12 @@ function openArtifact(interview, id, { returnTo, returnLabel, at } = {}) {
       else player.addEventListener("loadedmetadata", seek, { once: true });
     }
   }
+  const consulted = (artifact.provenance["prov:wasGeneratedBy"]?.["prov:used"] || [])
+    .map(get)
+    .filter((e) => e && e !== parent && e !== entry);
   for (const [text, from] of [
     ["Source", parent],
+    ...[...new Set(consulted)].map((e) => ["Also used", e]),
     ["Previous version", earlier],
   ]) {
     if (!from) continue;
@@ -1480,6 +1510,40 @@ function openGoal() {
   inner.append(panel, notes);
   desk.open("Research goal", inner);
 }
+function openFramePicker(interview, { nodeId, onSaved } = {}) {
+  if (!study.interviews.includes(interview) || busy()) return;
+  if (study.active !== interview) study.activate(interview.id);
+  const node = nodeId && interview.kit.nodes.find((n) => n.id === nodeId);
+  if (nodeId && node?.skillId !== "select-frames") return;
+  const recording = node && interview.kit.artifact(node.from);
+  if (node && !isType(recording, "InterviewVideo")) {
+    announce("Connect a video to choose frames.");
+    return;
+  }
+  try {
+    closeDialog();
+    const picker = createFramePicker({
+      interview,
+      recordingId: recording && identity(recording),
+      lockRecording: Boolean(recording),
+      initial: node?.output?.value,
+      async onSave(selection) {
+        if (study.active !== interview || busy() || !picker.isConnected)
+          throw new Error("Open this interview again to save the frames.");
+        const savedId = await saveFrameSelection(interview, selection, nodeId);
+        study.touch();
+        desk.close();
+        boardUI.revealMethod(interview, savedId);
+        announce("Frames saved to " + interview.name + ".");
+        onSaved?.(savedId);
+      },
+    });
+    desk.open("Choose frames", picker);
+  } catch (error) {
+    announce(error.message || "The frame picker could not open.");
+  }
+}
+
 function openFolder(interview, options = {}) {
   if (!interview || (study.active !== interview && busy())) return;
   if (study.active !== interview) study.activate(interview.id);
@@ -1499,6 +1563,7 @@ function openFolder(interview, options = {}) {
         returnLabel: "Back to " + title,
       }),
     onBranch: (id) => boardUI.branchFrom(interview, id),
+    onChooseFrames: openFramePicker,
   });
   desk.open(title, panel);
 }
@@ -1520,6 +1585,7 @@ boardUI = createResearchBoard({
   desk,
   announce,
   openFolder,
+  openFramePicker,
   openArtifact,
   runControl,
   rerunControl,

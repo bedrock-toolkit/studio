@@ -52,6 +52,17 @@ export function interviewArtifacts(interview) {
   return entries;
 }
 
+export function artifactAncestry(entry, byId, relation) {
+  const chain = [];
+  const seen = new Set();
+  while (entry && !seen.has(entry.canonical)) {
+    chain.push(entry);
+    seen.add(entry.canonical);
+    entry = byId.get(entry.artifact.provenance[relation]?.["@id"]);
+  }
+  return chain;
+}
+
 export function provenanceGraph(entries, chosen) {
   const byId = new Map(entries.map((entry) => [entry.canonical, entry]));
   const seen = new Set();

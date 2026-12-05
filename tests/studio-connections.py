@@ -120,7 +120,7 @@ def exercise_board(page):
         open_item(folder)
         page.locator(".material-folder input[type=file]").set_input_files({
           "name":f"Interview-{index}.txt","mimeType":"text/plain","buffer":f"Researcher: What happened on trip {index}?".encode()})
-        expect(page.get_by_role("region",name="Files",exact=True).locator(".material-list")).to_contain_text(f"Interview-{index}.txt")
+        expect(page.get_by_role("region",name="Source files",exact=True).locator(".material-list")).to_contain_text(f"Interview-{index}.txt")
         page.keyboard.press("Escape")
     expect(folders).to_have_count(5)
     ids=folders.evaluate_all("els=>els.map(e=>e.dataset.interview)")

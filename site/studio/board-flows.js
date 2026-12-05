@@ -5,6 +5,7 @@ import { fileRole } from "./board-materials.js";
 const methods = new Map(catalog.map((method) => [method.id, method]));
 const svgNS = "http://www.w3.org/2000/svg";
 const folderKey = (interview) => "folder:" + interview.id;
+const collectionKey = (interview) => "collection:" + interview.id;
 const methodKey = (interview, id) => "method:" + interview.id + ":" + id;
 const sizes = {
   folder: 224,
@@ -17,10 +18,44 @@ const sizes = {
 
 function nameOf(entry) {
   if (entry.kind === "folder") return entry.interview.name;
+  if (entry.kind === "collection") return "Collected files";
   return (
     entry.interview.view?.presentations?.[entry.node.id]?.name ||
     methods.get(entry.node.skillId).label
   );
+}
+
+const resultName = (entry) =>
+  (entry.method?.id === "select-frames" && entry.artifact.value.name) || entry.artifact.label;
+
+function collectionSummary(interview) {
+  const materials = interviewArtifacts(interview);
+  const originals = materials.filter((entry) => entry.kind === "file" && !entry.earlier);
+  const produced = materials.filter((entry) => entry.kind === "result");
+  const current = produced.filter((entry) => !entry.earlier);
+  // Node order can differ from execution order after a rerun or board edit.
+  const finished = (entry) => entry.artifact.provenance["prov:wasGeneratedBy"]?.["prov:endedAtTime"] || "";
+  const latest = current.reduce((last, entry) => !last || finished(entry) >= finished(last) ? entry : last, null);
+  return {
+    originals: originals.length,
+    results: current.length,
+    latest: latest ? resultName(latest) : "",
+    earlier: produced.length - current.length,
+    waiting: interview.kit.nodes.some((node) =>
+      !methods.get(node.skillId).interface && !node.output && interview.kit.isAttached(node.id)),
+  };
+}
+
+// Use the same rule for a fresh layout and a restored, hand-arranged flow.
+export function collectionPosition(entries) {
+  const sources = entries.filter((entry) => entry.kind === "folder" || (entry.kind === "method" && !entry.afterCollection));
+  const producers = sources.filter((entry) => entry.node && !methods.get(entry.node.skillId).interface &&
+    entry.interview.kit.isAttached(entry.node.id));
+  const rows = producers.length ? producers : sources;
+  return {
+    x: Math.max(...sources.map((entry) => entry.x + entry.width)) + sizes.gapX,
+    y: (Math.min(...rows.map((entry) => entry.y)) + Math.max(...rows.map((entry) => entry.y))) / 2,
+  };
 }
 
 // Keep the first path straight. Each additional branch gets a row of its
@@ -30,6 +65,7 @@ export function describeFlows(study, { x = 0, y = 0 } = {}) {
   const entries = [];
   for (const interview of study.interviews) {
     const { nodes, sources } = interview.kit;
+    const start = entries.length;
     entries.push({
       key: folderKey(interview),
       kind: "folder",
@@ -48,11 +84,12 @@ export function describeFlows(study, { x = 0, y = 0 } = {}) {
     }
     const queue = [...connectedRoots, ...looseRoots]
       .reverse()
-      .map((node) => ({ node, depth: 0 }));
+      .map((node) => ({ node, depth: 0, afterCollection: node.skillId === "select-frames" }));
+    const downstream = [];
     let leaves = 0;
     while (queue.length) {
-      const { node, depth } = queue.pop();
-      entries.push({
+      const { node, depth, afterCollection } = queue.pop();
+      const entry = {
         key: methodKey(interview, node.id),
         kind: "method",
         interview,
@@ -61,11 +98,34 @@ export function describeFlows(study, { x = 0, y = 0 } = {}) {
         y: y + leaves * (sizes.height + sizes.gapY),
         width: sizes.method,
         height: sizes.height,
-      });
+        afterCollection,
+      };
+      entries.push(entry);
+      if (afterCollection) downstream.push({ entry, depth });
       const branches = children.get(node.id);
       if (!branches.length) leaves++;
-      for (let i = branches.length - 1; i >= 0; i--)
-        queue.push({ node: branches[i], depth: depth + 1 });
+      for (let i = branches.length - 1; i >= 0; i--) {
+        const child = branches[i];
+        const fromCollection = child.skillId === "select-frames" && !afterCollection;
+        queue.push({
+          node: child,
+          depth: fromCollection ? 0 : depth + 1,
+          afterCollection: afterCollection || fromCollection,
+        });
+      }
+    }
+    const collection = {
+      key: collectionKey(interview),
+      kind: "collection",
+      interview,
+      ...collectionPosition(entries.slice(start)),
+      width: 244,
+      height: 110,
+      summary: collectionSummary(interview),
+    };
+    entries.push(collection);
+    for (const { entry, depth } of downstream) {
+      entry.x = collection.x + collection.width + sizes.gapX + depth * (sizes.method + sizes.gapX);
     }
     y +=
       Math.max(1, leaves) * (sizes.height + sizes.gapY) +
@@ -162,7 +222,7 @@ export function updateFilePile(button, entry, pile) {
     : "Open " + label + (folder ? " in " : " from ") + nameOf(entry);
   const names = folder
     ? pile.slice(0, 3).map(({ artifact }) => artifact.value.name || artifact.label)
-    : [front.artifact.label + (count > 1 ? " · version " + front.version : "")];
+    : [resultName(front) + (count > 1 ? " · version " + front.version : "")];
   if (folder && count > names.length) names.push("and " + (count - names.length) + " more");
   const title = [action, ...names].join("\n");
   const icon = folder
@@ -179,6 +239,7 @@ export function updateFilePile(button, entry, pile) {
 }
 
 const choiceLabels = {
+  "select-frames": "Choose frames",
   quotes: "Choose a turn",
   "code-passages": "Code passages",
   "label-speakers": "Label speakers",
@@ -225,6 +286,9 @@ function methodState(interview, node) {
   const choice = !saved?.inputId || saved.inputId === input.id ? saved : null;
   let needsChoice = false;
   switch (node.skillId) {
+    case "select-frames":
+      needsChoice = true;
+      break;
     case "quotes":
       needsChoice =
         input.value.turns.length > 0 && !Number.isInteger(choice?.index);
@@ -265,7 +329,57 @@ function folderSummary(kit) {
   return [...kinds].join(" · ") || "Add interview material";
 }
 
+function collectionFace(entry) {
+  const { originals, results, earlier, latest, waiting } = entry.summary;
+  const face = document.createElement("span");
+  face.className = "collection-face";
+  const jacket = svgElement("svg", {
+    class: "collection-jacket", viewBox: "0 0 244 110", "aria-hidden": "true", focusable: "false",
+    preserveAspectRatio: "none",
+  });
+  jacket.append(svgElement("path", {
+    class: "collection-back",
+    d: "M1 106V10Q1 7 4 7h15l5-5h65l7 6h143q3 0 3 3v95z",
+  }));
+  if (originals || results || earlier) {
+    jacket.append(svgElement("path", {
+      class: "collection-paper", d: "M9 29V15l3-3 100 1 1-3 115 3 2 17z",
+    }));
+  }
+  jacket.append(svgElement("path", {
+    class: "collection-pocket",
+    d: "M1 21q0-3 3-3h87l8-5h140q3 0 3 3v89q0 3-4 3H5q-4 0-4-4z",
+  }));
+  const counts = originals + (originals === 1 ? " original" : " originals") +
+    " · " + results + (results === 1 ? " result" : " results");
+  const detail = latest ? "Latest · " + latest
+    : earlier ? earlier + (earlier === 1 ? " earlier result" : " earlier results")
+    : waiting ? "Results arrive as bricks finish."
+    : originals ? "No results yet." : "Open to add a file.";
+  const title = textElement("strong", "flow-name", "Collected files");
+  const summary = textElement("span", "collection-counts", counts);
+  const preview = textElement("span", "collection-preview", detail);
+  preview.title = detail;
+  const contents = document.createElement("span");
+  contents.className = "collection-contents";
+  contents.append(title, summary, preview);
+  face.append(jacket, contents);
+  return face;
+}
+
+function frameMaterialSummary(interview, node) {
+  if (!node.from) return "Choose an interview recording";
+  const used = node.output?.value.usedIds || [];
+  const kinds = new Set(interviewArtifacts(interview)
+    .filter((e) => used.includes(e.canonical))
+    .map((e) => ({
+      InterviewTranscript: "transcript", SpeakerTurns: "speaker turns", PitchTrack: "pitch"
+    })[e.artifact.type.split("#").at(-1)]).filter(Boolean));
+  return ["Recording", ...kinds].join(" + ");
+}
+
 export function renderFlowFace(entry) {
+  if (entry.kind === "collection") return collectionFace(entry);
   const { interview, node } = entry;
   const folder = entry.kind === "folder";
   const method = folder ? null : methods.get(node.skillId);
@@ -280,7 +394,8 @@ export function renderFlowFace(entry) {
   const implementation = textElement(
     "span",
     "flow-implementation",
-    folder ? folderSummary(interview.kit) : method.tool || method.label,
+    folder ? folderSummary(interview.kit) :
+      node.skillId === "select-frames" ? frameMaterialSummary(interview, node) : method.tool || method.label,
   );
   implementation.title = implementation.textContent;
   face.append(symbol, title, implementation);
@@ -614,16 +729,92 @@ function newWire(parent) {
   return wire;
 }
 
+// A filing trail documents where an artifact appears. It has no graph
+// input, port or disconnect action. Route it away from processing sockets.
+function filingPath(source, folder, obstacles) {
+  const sx = source.x + 29;
+  const forward = folder.x + folder.width / 2 >= sx ? 1 : -1;
+  const tx = forward === 1 ? folder.x + 1 : folder.x + folder.width - 1;
+  const ty = folder.y + folder.height * 0.72;
+  const trunk = tx - forward * 22;
+  const lo = Math.min(sx, trunk), hi = Math.max(sx, trunk);
+  function crossings(y) {
+    return obstacles.filter((other) =>
+      other !== source && other !== folder && other.kind !== "section" &&
+      hi > other.x && lo < other.x + other.width && y > other.y - 5 && y < other.y + other.height + 5).length;
+  }
+  const below = source.y + source.height + 29;
+  const above = source.y - 27;
+  const under = crossings(below) <= crossings(above);
+  const lane = under ? below : above;
+  const sy = under ? source.y + source.height : source.y;
+  // A separate arrowhead stays solid when the filing trail is dotted.
+  return {
+    path: "M" + sx + " " + sy + "V" + lane + "H" + trunk + "V" + ty + "H" + tx,
+    arrow: "M" + (tx - forward * 5) + " " + (ty - 3) + "l" + (forward * 4) + " 3 " + (-forward * 4) + " 3",
+  };
+}
+
+function drawCollections(board, entries, byKey) {
+  const used = new Set();
+  const producers = new Set();
+  function draw(entry, collection, saved) {
+    used.add(entry.key);
+    let trail = board.trails.get(entry.key);
+    if (!trail) {
+      const group = svgElement("g", { class: "collection-trail", role: "img" });
+      const path = svgElement("path", { class: "collection-route" });
+      const arrow = svgElement("path", { class: "collection-arrow" });
+      group.append(path, arrow);
+      group.dataset.from = entry.key;
+      group.dataset.to = collection.key;
+      board.filing.append(group);
+      trail = { group, path, arrow };
+      board.trails.set(entry.key, trail);
+    }
+    const route = filingPath(entry, collection, entries);
+    trail.path.setAttribute("d", route.path);
+    trail.arrow.setAttribute("d", route.arrow);
+    trail.group.dataset.state = saved ? "filed" : "expected";
+    trail.group.setAttribute("aria-label", entry.kind === "folder"
+      ? "Original files in " + entry.interview.name + " are in Collected files"
+      : (saved ? entry.node.output.label + " from " + nameOf(entry) + " is" : nameOf(entry) + " will put its result") +
+        " in Collected files for " + entry.interview.name);
+  }
+  for (const entry of entries) {
+    if (entry.kind !== "method" || entry.afterCollection || methods.get(entry.node.skillId).interface) continue;
+    if (!entry.node.output && !entry.interview.kit.isAttached(entry.node.id)) continue;
+    const collection = byKey.get(collectionKey(entry.interview));
+    if (collection) {
+      producers.add(entry.interview);
+      draw(entry, collection, Boolean(entry.node.output));
+    }
+  }
+  for (const entry of entries) {
+    if (entry.kind !== "collection" || producers.has(entry.interview) || !entry.summary.originals) continue;
+    const folder = byKey.get(folderKey(entry.interview));
+    if (folder) draw(folder, entry, true);
+  }
+  for (const [key, trail] of board.trails) {
+    if (!used.has(key)) {
+      trail.group.remove();
+      board.trails.delete(key);
+    }
+  }
+}
+
 export function drawBoardEdges(svg, entries, remove) {
   let board = boards.get(svg);
   if (!board) {
     const layer = svgElement("g", { class: "flow-wires" });
-    svg.append(layer);
+    const filing = svgElement("g", { class: "collection-trails" });
+    svg.append(filing, layer);
     svg.style.overflow = "visible";
-    board = { layer, wires: new Map() };
+    board = { layer, filing, wires: new Map(), trails: new Map() };
     boards.set(svg, board);
   }
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  drawCollections(board, entries, byKey);
   const used = new Set();
   for (const entry of entries) {
     if (entry.kind !== "method" || !entry.node.from) continue;
@@ -639,8 +830,10 @@ export function drawBoardEdges(svg, entries, remove) {
       source.kind === "folder"
         ? entry.interview.kit.sources.get(entry.node.from)
         : null;
+    const collected = material && entry.node.skillId === "select-frames"
+      ? byKey.get(collectionKey(entry.interview)) : null;
     const type =
-      material && entry.interview.kit.sources.size > 1
+      material && (collected || entry.interview.kit.sources.size > 1)
         ? materialType(material)
         : "";
     if (wire.typeText.textContent !== type) {
@@ -651,7 +844,7 @@ export function drawBoardEdges(svg, entries, remove) {
       wire.backing.setAttribute("width", wire.labelWidth);
       wire.backing.setAttribute("x", -wire.labelWidth / 2);
     }
-    const { path, handle } = wirePath(source, entry, wire.labelWidth);
+    const { path, handle } = wirePath(collected || source, entry, wire.labelWidth);
     wire.caption.setAttribute("visibility", type ? "visible" : "hidden");
     wire.caption.setAttribute(
       "transform",
@@ -670,7 +863,7 @@ export function drawBoardEdges(svg, entries, remove) {
     );
     const sourceName =
       material?.value.name || material?.label || nameOf(source);
-    const description = sourceName + " → " + nameOf(entry);
+    const description = sourceName + (collected ? " from Collected files" : "") + " → " + nameOf(entry);
     wire.sourceTitle.textContent = description;
     const label = "Disconnect " + sourceName + " from " + nameOf(entry);
     wire.tooltip.textContent = label;

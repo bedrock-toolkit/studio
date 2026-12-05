@@ -353,3 +353,80 @@
     transition: none;
   }
 }
+
+/* The collection is an open file jacket, visually distinct from a method brick. */
+.board-item[data-kind="collection"] > .board-face {
+  position: relative;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 4px;
+}
+[data-board-open].collection-face:hover {
+  text-decoration: none;
+}
+.collection-face,
+.collection-face > .collection-jacket {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.collection-face > .collection-jacket {
+  overflow: visible;
+  pointer-events: none;
+  stroke: #565345;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.collection-back { fill: #d3b77b; }
+.collection-paper { fill: #fffefa; stroke: #827e6f; }
+.collection-pocket { fill: #f0dfab; }
+.collection-contents {
+  grid-template-columns: minmax(0, 1fr);
+  position: absolute;
+  inset: 20px 14px 5px;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  color: #312f25;
+  text-align: left;
+}
+.collection-contents .flow-name {
+  display: block;
+  grid-column: auto;
+  font: 760 18px/1.12 var(--display);
+}
+.collection-counts {
+  font: 620 13px/1.24 var(--body);
+}
+.collection-preview {
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-top: 2px;
+  color: #484637;
+  font: 460 12px/1.2 var(--body);
+}
+#board-edges .collection-trails,
+#board-edges .collection-trails * {
+  pointer-events: none;
+}
+.collection-route,
+.collection-arrow {
+  fill: none;
+  stroke: #797b68;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.45;
+  vector-effect: non-scaling-stroke;
+}
+.collection-route { stroke-dasharray: 1 5; }
+.collection-trail[data-state="filed"] .collection-route {
+  stroke: #59664d;
+  stroke-dasharray: 5 4;
+}

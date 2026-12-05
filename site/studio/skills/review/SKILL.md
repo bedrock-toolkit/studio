@@ -7,7 +7,7 @@ metadata:
 
 # Review interview
 
-Run the adapter with an interview recording, written transcript or speaker turns. It returns an InterviewReview with a source identifier and a list of typed, named artifact references. The reference identifiers describe the evidence available at the time of the run. Supply the original files and results to resolve them. A caller can use the list from JavaScript without a browser interface.
+Run the adapter with an interview recording, written transcript, speaker turns or still frames. It returns an InterviewReview with a source identifier and a list of typed, named artifact references. The reference identifiers describe the evidence available at the time of the run. Supply the original files and results to resolve them. A caller can use the list from JavaScript without a browser interface.
 
 ## Methodology
 

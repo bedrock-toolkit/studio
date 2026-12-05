@@ -131,6 +131,21 @@
       "tool": "Brickbox · YIN-based estimator"
     },
     {
+      "@id": "skills/select-frames/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "select-frames",
+      "label": "Choose frames",
+      "description": "Choose exact moments from a video and keep the pictures.",
+      "color": "lavender",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewVideo"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#VideoFrames",
+      "family": "video",
+      "tool": "Researcher · video frame selection"
+    },
+    {
       "@id": "skills/frames/SKILL.md",
       "@type": "studio:ResearchBrick",
       "id": "frames",
@@ -173,7 +188,8 @@
       "inputs": [
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewRecording",
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
-        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns",
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#VideoFrames"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewReview",
       "family": "review",

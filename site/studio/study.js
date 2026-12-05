@@ -1,3 +1,4 @@
+import { checkSelection as checkFrames } from "./skills/select-frames/skill.js";
 import { prepareWorkbenchSections } from "./board-migration.js";
 import { newBoard, restoreBoard } from "./board-model.js";
 import { newGoal, restoreGoal } from "./goal.js";
@@ -134,6 +135,7 @@ function copySetup(origin, target) {
       "propose-codes",
       "review-codes",
       "label-speakers",
+      "select-frames",
     ].includes(step.skillId);
     const options = evidenceSpecific
       ? {}
@@ -398,6 +400,15 @@ function verifyLayers(kit) {
       )
     )
       badFile();
+    if (skillId === "select-frames") {
+      checkFrames(parent, artifact.value, [...artifacts.values()]);
+      const used = artifact.provenance["prov:wasGeneratedBy"]?.["prov:used"];
+      const required = new Set([fromId, ...artifact.value.usedIds]);
+      if (artifact.value.sourceId !== fromId || !Array.isArray(used) ||
+          used.length !== required.size + 1 ||
+          !used.some(ref => typeof ref?.["@id"] === "string" && ref["@id"].endsWith("/skills/select-frames/SKILL.md")) ||
+          [...required].some(id => !used.some(ref => ref?.["@id"] === id))) badFile();
+    }
     if (skillId === "code-passages") {
       if (artifact.value.belongsTo !== fromId) badFile();
       for (const row of codingRows(artifact.value))
@@ -797,7 +808,7 @@ export function createStudy({
       }
       const prefix = "method:" + id + ":";
       for (const key of Object.keys(board.positions)) {
-        if ((key === "folder:" + id || key.startsWith(prefix)) && !retainedKeys.has(key))
+        if ((key === "folder:" + id || key === "collection:" + id || key.startsWith(prefix)) && !retainedKeys.has(key))
           delete board.positions[key];
       }
       if (board.pendingSections) {
