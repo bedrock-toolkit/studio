@@ -1,0 +1,44 @@
+.project-menu,
+.project-disk,
+.project-list .field {
+  display: grid;
+  gap: 12px;
+}
+.project-menu h3,
+.project-menu p {
+  margin: 0;
+}
+.project-list:empty,
+.project-message:empty {
+  display: none;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-disk {
+  padding-block: 14px;
+  border-block: 1px solid #d6d6cc;
+}
+.project-menu select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font: inherit;
+}
+.project-menu .plain {
+  min-height: 44px;
+  align-content: center;
+}
+.project-message {
+  color: #8d3026;
+}
+
+#board-storage {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}

@@ -4,13 +4,17 @@ Bedrock is an experimental toolkit for making research methods reproducible and 
 
 ## Freeform research board
 
-[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/board.html). Drag a file from your computer onto empty board space. It appears where you drop it. To try the example, drag the station recording onto **Drop or choose a file** on the left of the first brick. The bricks extract the sound and transcribe it. The transcript appears in the tray on the right of the last brick.
+[Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/board.html). Drop the station recording on the left side of the sample flow. The first brick extracts the audio and the second transcribes it. Their files arrive in the tray on the right. You can drag the audio straight into a pitch brick.
 
-Use the brick shelf to add a method. Drag bricks into position and connect their ports. The first brick gets an inlet and the last gets a tray automatically. Draw a frame around any steps you want to name together. Choose which intermediate results to keep if you want to use them elsewhere.
+Open the brick shelf and choose **Templates** to place a connected flow. Each brick has its own settings. Drop a file or a folder to run the flow. When a file’s meaning is unclear, open its tile and choose what it contains. The still-frames brick returns a folder of pictures you can use individually.
 
-Open a result to inspect it or download it. Drag it to another flow, or use **Send to folder** to file it. Folders show their contents directly on the board and can contain other folders. The board saves in this browser. Use **Study details and backups** under the board name to download a study ZIP.
+Click the project name to create, rename or switch projects. In browsers with local folder access, **Save to folder…** links your board to a folder on disk and **Open project folder…** reopens it. The status shows where the latest save went. A study ZIP can travel to another browser.
 
-[Board design and verification](docs/board-files-and-flows.md) · [Reading a study outside Studio](docs/portable-layers.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
+## Brick Factory
+
+[Open Brick Factory](https://bedrock-toolkit.github.io/studio/factory/). Start with your own JavaScript, a compatible compiled WebAssembly module, or the word-count example. Describe the files it reads and writes, add the method’s limitations, and try it with a real file. Install the tested brick on your board or download its code, `SKILL.md` and `skill.json`.
+
+[Board design and verification](docs/board-files-and-flows.md) · [Reading a study outside Studio](docs/portable-layers.md) · [First nine browser bricks](docs/studio-experiment.md)
 
 [Project direction and status](https://github.com/bedrock-toolkit/project) · [First executable skill](https://github.com/bedrock-toolkit/skills) · [Shared principles](https://github.com/bedrock-toolkit/skills/blob/main/docs/principles.md) · [Experiments](https://github.com/bedrock-toolkit/skills/blob/main/docs/experiments.md)
 

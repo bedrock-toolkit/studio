@@ -39,6 +39,21 @@
       "tool": "Brickbox · turn parser"
     },
     {
+      "@id": "skills/caption-file/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "caption-file",
+      "label": "Make timed transcript file",
+      "description": "Save words and their existing start and end times as a caption file.",
+      "color": "mint",
+      "version": "1.0.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
+      "family": "transcript",
+      "tool": "Brickbox · caption writer"
+    },
+    {
       "@id": "skills/questions/SKILL.md",
       "@type": "studio:ResearchBrick",
       "id": "questions",

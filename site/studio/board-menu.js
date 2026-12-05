@@ -64,8 +64,16 @@ export function createBoardMenu(viewport, commandsFor) {
       'input,textarea,select,[contenteditable="true"],[contenteditable="plaintext-only"],a[href]',
     );
   }
+  // Keep the text menu while typing. A secondary click on an unopened note
+  // targets the board object even when the browser focuses its field on press.
+  let objectTextTarget;
+  viewport.addEventListener("pointerdown", event => {
+    objectTextTarget = event.button === 2 && event.target.matches(".board-text-input") &&
+      document.activeElement !== event.target ? event.target : null;
+  }, true);
   viewport.addEventListener("contextmenu", (event) => {
-    if (editable(event.target)) return;
+    if (editable(event.target) && objectTextTarget !== event.target) return;
+    objectTextTarget = null;
     event.preventDefault();
     let x = event.clientX,
       y = event.clientY;

@@ -1,3 +1,4 @@
+import { projectSession } from "./projects.js";
 import { createResearchBoard } from "./research-board.js";
 import { seedFileBoard } from "./board-native-seed.js";
 import { migrateSingleWorkbench } from "./board-import-workbench.js";
@@ -1610,25 +1611,34 @@ boardUI = createResearchBoard({
 study.subscribe(() => boardUI.refresh());
 try {
   const storageStatus = $("board-local-status");
+  const projects = await projectSession(study, (message, state) => {
+    storageStatus.dataset.state = state;
+    storageStatus.textContent = message;
+    storageStatus.setAttribute("role", state === "error" || state === "conflict" ? "alert" : "status");
+  });
+  study.projects = projects;
   const local = await openLocalStudy(study, {
+    projectKey: projects.key,
     createInitial: async () => {
+      if (projects.key !== "default") {
+        const blank = study.emptySnapshot();
+        blank.title = projects.title;
+        await study.restore(blank);
+        return;
+      }
       study.title = "Station interview study";
       const recording = await loadSampleRecording().catch(() => null);
       study.addInterview({
         name: "Station interview", sources: recording ? [recording] : [], starter: false, initial: true,
       });
       seedFileBoard(study, recording);
-
     },
-    onStatus(message, state) {
-      storageStatus.dataset.state = state;
-      storageStatus.textContent = message;
-      if (state === "error" || state === "conflict") storageStatus.setAttribute("role", "alert");
-      else storageStatus.removeAttribute("role");
-    },
+    onStatus: projects.localStatus,
   });
+  await projects.start(local);
+  $("board-storage").onclick = () => $("board-file").click();
   let recoveryWarning;
-  if (study.storage?.state !== "error") {
+  if (projects.key === "default" && study.storage?.state !== "error") {
     try { await migrateSingleWorkbench(study, local.flush); }
     catch (error) {
       recoveryWarning = "Your previous files are still stored in this browser. " + (error.message || "Reload to try bringing them onto the board again.");
@@ -1653,5 +1663,7 @@ try {
   $("boot").replaceChildren(
     el("p", "notice", error.message || "Studio could not open this board."),
     action("Try again", "button", () => location.reload()),
+    ...(new URL(location.href).searchParams.has("project")
+      ? [action("Open default project", "button", () => location.assign("./board.html"))] : []),
   );
 }

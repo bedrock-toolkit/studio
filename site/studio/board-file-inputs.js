@@ -1,7 +1,21 @@
+import { outputChildren } from "./board-directories.js";
 import { interviewArtifacts } from "./layers-ui.js";
 import { folderTrail } from "./board-file-layout.js";
 
 export const boardFileDragType = "application/x-brickbox-board-file";
+export const boardFolderDragType = "application/x-brickbox-board-folder";
+export const tileDragType = "application/x-brickbox-board-file-tile";
+
+export function filesInBoardFolder(study, id) {
+  return study.board.items
+    .filter(
+      (item) =>
+        item.kind === "board-file" &&
+        folderTrail(study.board, item).some((folder) => folder.id === id),
+    )
+    .map((item) => ({ key: fileKey(item.artifact), name: item.name, artifact: item.artifact }));
+}
+
 export function fileKey(artifact) {
   return artifact.provenance?.["@id"] || artifact.id;
 }
@@ -32,6 +46,8 @@ export function boardFiles(study) {
         item.title || item.recipe?.name || "Output tray",
         output.run,
       );
+      for (const child of outputChildren(output))
+        include(child.artifact, child.name, output.name, output.run);
     }
   }
   for (const interview of study.interviews) {

@@ -11,7 +11,7 @@ const meanings = {
   InterviewVideo: "Interview video",
   AudioRecording: "Audio recording",
   AudioSamples: "Sound samples",
-  InterviewTranscript: "Written interview",
+  InterviewTranscript: "Transcript file",
   SpeakerTurns: "Speaker turns",
   QuestionNotes: "Question notes",
   QuoteCollection: "Kept quotes",

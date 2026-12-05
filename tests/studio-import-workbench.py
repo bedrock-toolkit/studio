@@ -17,7 +17,7 @@ CHECK = """async () => {
     const {openMachineFiles, importMachineFile} = await import('./machine-files.js');
     const {starterMachines} = await import('./machine-runner.js');
     const {runSkill} = await import('./engine.js');
-    const {loadSampleRecording} = await import('./source.js');
+    const {loadFile,loadSampleRecording} = await import('./source.js');
     const {createStudy} = await import('./study.js');
     const {openLocalStudy} = await import('./local-study.js');
     const {migrateSingleWorkbench} = await import('./board-import-workbench.js');
@@ -34,7 +34,9 @@ CHECK = """async () => {
     assert(!await migrateSingleWorkbench(first.study, first.local.flush), 'Fresh board imported data');
     assert(!(await indexedDB.databases()).some(db=>db.name==='brickbox-machine-workbench'), 'Fresh board created the retired database');
     const sample = await loadSampleRecording();
-    const transcript = await importMachineFile(new File(['Researcher: Hello!'], 'Sam.txt', {type:'text/plain'}));
+    // The retired workbench interpreted .txt uploads as transcripts on arrival.
+    const transcript = await loadFile(new File(['Researcher: Hello!'], 'Sam.txt', {type:'text/plain'}));
+    transcript.id = transcript.provenance['@id'];
     const guide = await importMachineFile(new File([new Uint8Array([5,12,255])], 'Guide.pdf', {type:'application/pdf'}));
     const turns = await runSkill('turns', transcript);
     const files = [

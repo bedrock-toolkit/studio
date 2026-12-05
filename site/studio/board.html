@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#faf9f3" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; frame-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'"
     />
     <title>Research board · Brickbox</title>
     <meta
@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="./board-objects.css" />
     <link rel="stylesheet" href="./board-authoring.css" />
     <link rel="stylesheet" href="./board-menu.css" />
+    <link rel="stylesheet" href="./project-menu.css" />
     <link rel="stylesheet" href="./board-flows.css" />
     <link rel="stylesheet" href="./board-materials.css" />
     <link rel="stylesheet" href="./board-native-flow.css" />
@@ -212,14 +213,15 @@
             </button>
           </header>
           <div class="board-storage-pill wb-island">
-            <span
+            <button
+              type="button"
               class="board-save"
-              tabindex="0"
-              role="group"
-              aria-label="Local save status"
+              id="board-storage"
+              aria-haspopup="dialog"
+              aria-label="Project storage"
               aria-describedby="board-local-status"
               ><svg aria-hidden="true" focusable="false"><use href="#wb-local" /></svg
-              ><span id="board-local-status" role="status">Opening…</span></span
+              ><span id="board-local-status" role="status">Opening…</span></button
             >
           </div>
         </div>
@@ -279,15 +281,6 @@
           <button
             type="button"
             class="wb-icon-button"
-            data-board-tool="image"
-            aria-label="Add image"
-            data-tip="Add image"
-          >
-            <svg aria-hidden="true" focusable="false"><use href="#i-frames" /></svg>
-          </button>
-          <button
-            type="button"
-            class="wb-icon-button"
             data-board-tool="section"
             aria-label="Draw a frame"
             data-tip="Draw a frame"
@@ -301,6 +294,11 @@
             <svg id="board-edges" aria-label="Brick connections"></svg>
             <div id="board-items"></div>
           </div>
+        </section>
+        <section id="board-empty" aria-label="Start this project" hidden>
+          <h2>Drop your files here</h2>
+          <button type="button" class="button" id="empty-files">Choose files</button>
+          <button type="button" class="plain" id="empty-template">Start from a template</button>
         </section>
         <div
           id="board-actions"

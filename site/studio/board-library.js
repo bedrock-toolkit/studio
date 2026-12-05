@@ -1,6 +1,7 @@
 // The shelf opens at the edge of the board so a brick can be dragged to a specific flow.
-import { accepts, catalog } from "./engine.js";
-import { machineSkills } from "./machine-runner.js";
+import { catalog } from "./engine.js";
+import { starterMachines } from "./machine-runner.js";
+import { canJoinBricks, installedBoardBricks } from "./factory-board.js";
 import { brickGlyph } from "./board-flows.js";
 
 const utilities = {
@@ -29,7 +30,7 @@ export function createLibrary(host, { choose, drag }) {
     host.classList.remove("placing-brick");
     anchor?.setAttribute("aria-expanded", "false");
   }
-  function open(origin, { interview, from, after, at } = {}) {
+  function open(origin, { interview, from, after, at, templates = false } = {}) {
     anchor = origin;
     origin?.setAttribute("aria-expanded", "true");
     const header = el("div", "board-library-head");
@@ -50,13 +51,11 @@ export function createLibrary(host, { choose, drag }) {
     const list = el("div", "board-library-list");
     const context = { interview, from, after, at };
     const inputs = from ? [from] : null;
-    const parentType = after && catalog.find((method) => method.id === after.skillId)?.output;
-    const methods = catalog.filter((method) =>
-      parentType
-        ? machineSkills.some((skill) => skill.id === method.id) &&
-          accepts(method.inputs, parentType)
-        : !inputs || inputs.some((id) => interview.kit.compatible(method.id, id)),
-    );
+    const methods = [...catalog, ...installedBoardBricks()].filter(method => {
+      if (after) return canJoinBricks(after, {skillId:method.id});
+      if (inputs) return catalog.includes(method) && inputs.some(id => interview.kit.compatible(method.id, id));
+      return true;
+    });
     const groups = new Map(Object.values(familyNames).map((name) => [name, []]));
     for (const m of methods) {
       const name = familyNames[m.family] || m.family;
@@ -67,7 +66,7 @@ export function createLibrary(host, { choose, drag }) {
         detail: m.tool,
         group: m.family,
         color: m.color,
-        glyph: m.id,
+        glyph: catalog.includes(m) ? m.id : "build",
       });
     }
     if (!inputs && !after)
@@ -82,10 +81,33 @@ export function createLibrary(host, { choose, drag }) {
           glyph,
         })),
       );
+    if (!inputs && !after) {
+      groups.set("Flow templates", starterMachines.map(recipe => ({
+        id: "template/" + recipe.id, name: recipe.name,
+        detail: recipe.steps.map(step => catalog.find(skill => skill.id === step.skillId).label).join(" → "),
+        group: "templates", color: "study", glyph: "build",
+      })));
+    }
+    let view = templates ? "templates" : "bricks";
+    const tabs = el("div", "shelf-views");
+    if (groups.has("Flow templates")) {
+      tabs.setAttribute("role", "group");
+      tabs.setAttribute("aria-label", "Show in library");
+      for (const [key, name] of [["bricks", "Bricks"], ["templates", "Templates"]]) {
+        const tab = el("button", "", name);
+        tab.type = "button";
+        tab.dataset.shelfView = key;
+        tab.onclick = () => { view = key; draw(); };
+        tabs.append(tab);
+      }
+    }
     function draw() {
       list.replaceChildren();
+      for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.shelfView === view));
+      searchLabel.textContent = view === "templates" ? "Find a template" : "Find a brick";
       const query = search.value.toLowerCase().trim();
       for (const [family, items] of groups) {
+        if ((family === "Flow templates") !== (view === "templates")) continue;
         const matches = items.filter((m) =>
           [m.name, m.detail, family].join(" ").toLowerCase().includes(query),
         );
@@ -123,7 +145,7 @@ export function createLibrary(host, { choose, drag }) {
           el(
             "p",
             "muted",
-            query ? "No bricks match this search." : "No bricks can use this result yet.",
+            query ? (view === "templates" ? "No templates match this search." : "No bricks match this search.") : "No bricks can use this result yet.",
           ),
         );
         if (query) {
@@ -140,7 +162,12 @@ export function createLibrary(host, { choose, drag }) {
     }
     search.oninput = draw;
     draw();
-    host.replaceChildren(header, searchLabel, search, list);
+    const factory = el("a", "shelf-factory", "Open Brick Factory");
+    const url = new URL("../factory/", location.href);
+    const project = new URLSearchParams(location.search).get("project");
+    if (project) url.searchParams.set("project", project);
+    factory.href = url.href;
+    host.replaceChildren(header, tabs, searchLabel, search, list, factory);
     host.hidden = false;
     search.focus({ preventScroll: true });
   }

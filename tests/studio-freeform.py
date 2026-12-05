@@ -143,7 +143,7 @@ def exercise(page, base, site, directory):
     inner = create_folder(page, "Visit 2", parent=outer)
     assert_inside(inner, outer)
     pitch.focus()
-    result_name = trace.inner_text()
+    result_name = trace.locator(".nf-file-caption > span").inner_text()
     pitch.locator(".nf-send-folder").first.click()
     page.locator("dialog[open]").get_by_role("button", name="Fieldwork / Visit 2").click()
     filed = loose_file(page, result_name)

@@ -52,21 +52,18 @@ def main():
             expect(section).to_have_attribute("data-selected","true")
             assert edges()==wires
 
-            # Resizing the selected frame keeps the research bricks in place.
+            # The rightmost brick pushes the boundary outward, then draws it back.
             page.locator("#board-fit").click()
-            corner=section.get_by_role("button",name="Resize section")
-            old_size=rectangle(section)
-            corner.press("ArrowRight")
-            expect(section).to_have_css("width",str(int(old_size["width"])+8)+"px")
-            handle=corner.bounding_box()
-            start=(handle["x"]+handle["width"]/2,handle["y"]+handle["height"]/2)
-            page.mouse.move(*start)
-            page.mouse.down()
-            page.mouse.move(start[0]-10,start[1]+18,steps=6)
-            page.mouse.up()
+            expect(section.get_by_role("button", name="Resize section")).to_have_count(0)
+            rightmost=max(methods(),key=lambda key: methods()[key][0])
+            brick=board.locator(f'[data-key="{rightmost}"]')
+            brick.press("Shift+ArrowRight")
+            assert rectangle(section)["width"] > moved["width"]
+            brick.press("Shift+ArrowLeft")
+            # Tap targets can grow in world space when zoomed out.
+            assert all(rectangle(section)[k]==moved[k] for k in ("left", "top", "width"))
             moved=rectangle(section)
-            assert moved["height"]>old_size["height"] and edges()==wires
-            assert all(methods()[n]==[x+dx,y+dy] for n,(x,y) in before.items())
+            assert edges()==wires
 
             # Draw another section directly using screen coordinates at a non-unit zoom.
             page.locator("#board-zoom-out").click()
@@ -84,6 +81,10 @@ def main():
             assert drawn["left"] == round(wx/16)*16 and drawn["top"] == round(wy/16)*16
             assert abs(drawn["width"]-box["width"]/zoom)<=2 and abs(drawn["height"]-box["height"]/zoom)<=2
             empty_key=empty.get_attribute("data-key")
+            # A frame without bricks can still be resized manually.
+            handle=empty.get_by_role("button", name="Resize section")
+            handle.press("ArrowRight")
+            assert rectangle(empty)["width"] == drawn["width"] + 8
             after=methods()
             empty.press("Shift+ArrowLeft")
             assert methods()==after and edges()==wires
@@ -92,10 +93,34 @@ def main():
             page.reload()
             expect(board.locator(f'[data-key="{empty_key}"]')).to_contain_text("Later")
             expect(section).to_contain_text("Listen and observe")
-            assert rectangle(section)==moved and methods()==after and edges()==wires
+            assert all(rectangle(section)[k]==moved[k] for k in ("left", "top", "width"))
+            assert methods()==after and edges()==wires
+            # Each drop of the same template creates independent, editable bricks.
+            templates=board.locator('.board-item[data-kind="section"]').filter(has_text="Trace voice pitch")
+            for count in (1, 2):
+                page.locator('[data-board-tool="method"]').click()
+                page.locator('[data-shelf-view="templates"]').click()
+                page.locator('[data-skill="template/pitch"]').click()
+                expect(templates).to_have_count(count)
+                assert len(edges()) == len(wires) + count
+            first, second = [rectangle(frame) for frame in templates.all()]
+            assert (first["top"] + first["height"] <= second["top"]
+                    or second["top"] + second["height"] <= first["top"]
+                    or first["left"] + first["width"] <= second["left"]
+                    or second["left"] + second["width"] <= first["left"])
+            pitch=board.locator('.board-item[data-skill="pitch"]').last
+            pitch.press("Shift+ArrowRight")
+            assert rectangle(templates.first)==first and rectangle(templates.last)["width"] > second["width"]
+            pitch.press("Delete")
+            expect(board.locator('.board-item[data-skill="pitch"]')).to_have_count(1)
+            assert rectangle(templates.last)["width"] < second["width"]
+            expect(page.locator("#board-local-status")).to_have_attribute("data-state","saved")
+            page.reload()
+            expect(templates).to_have_count(2)
+            expect(board.locator('.board-item[data-skill="pitch"]')).to_have_count(1)
             browser.close()
         server.shutdown()
-    print("Verified section naming, grouped moves, empty sections, selection, preserved wires and local reload.")
+    print("Verified automatic frame fitting, manual empty frames, repeated templates, independent edits and local reload.")
 
 
 if __name__=="__main__":

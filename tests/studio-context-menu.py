@@ -104,11 +104,11 @@ def touch_actions(page, url):
         item.focus()  # Bring the object into the phone's viewport.
         # A floating toolbar may overlap part of the face at this zoom.
         point = item.evaluate("""item => {
-            const r = item.querySelector('button.board-face').getBoundingClientRect();
+            const r = item.querySelector('.board-face').getBoundingClientRect();
             for(let y=Math.max(2,r.top+3);y<Math.min(innerHeight,r.bottom)-2;y+=5)
               for(let x=Math.max(2,r.left+3);x<Math.min(innerWidth,r.right)-2;x+=5){
                 const hit=document.elementFromPoint(x,y);
-                if(hit?.closest('.board-item')===item && !hit.closest('[data-board-control],[data-board-open]'))
+                if(hit?.closest('.board-item')===item && !hit.closest('[data-board-control],[data-board-open],textarea'))
                   return [x,y];
               }
             throw Error('No visible part of the object can be selected.');

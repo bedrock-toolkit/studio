@@ -1,19 +1,27 @@
 # Files and flows on the board
 
-The sample starts with a recording beside two connected bricks, **Take out the sound** and **Transcribe speech**. Drop the recording onto the inlet on the left. The original stays in place. The transcript appears in the tray on the right. With **Keep audio file** checked, the WAV arrives in that same tray as soon as the first brick finishes. You can drag it into another flow while transcription continues.
+Drop the station recording onto the left of **Take out the sound**. With **Also output audio** selected, the WAV appears in the tray as soon as the first brick finishes. Drag it into a pitch brick while the interview is being transcribed. The transcript arrives in the same tray.
 
-## What the shapes mean
+## On the board
 
-- A file tile shows something you can open or use. Dropping several files from your computer onto empty canvas makes one tile per file.
-- A brick does a job. Connect its output port to a compatible input port. Each first brick gets a drop area on its left, and each last brick gets a tray on its right. A single brick has both. Disconnecting a wire restores the inlet and tray at the new ends.
-- A frame gives nearby steps a name and moves them together. Processing follows the wires. You can move a brick outside its frame and keep the connection.
-- A folder holds files. Its title and contents stay visible together, including any folders inside it. Use **Send to folder** on a result, or drag a file tile into the folder. Moving the folder moves its contents. Loose tiles and bricks snap to the board grid.
-- You decide when a flow runs by dropping or choosing a file. You can inspect a result before using it again, and download it in its own format.
+- Drop files or a directory from your computer onto the canvas. A directory keeps its hierarchy, including empty folders. Drop it on a brick instead to process its compatible files.
+- Choose **Templates** on the shelf to add a framed flow. Its individual bricks can be moved, connected and removed. The frame fits the steps and their trays. Type straight onto a note or title.
+- Use the settings on a brick to name its output. On **Take still frames**, choose how many pictures to extract. The result is a folder. You can open or file the pictures individually.
+- Use **Move to folder** to relocate a result or **Copy to folder** to keep both. Dragging a loose file moves it, and Ctrl-dragging copies it. **Empty tray** clears the results in that tray. Copies already filed elsewhere survive.
+- The extension usually identifies a recording or image. Open an **Unknown** text, Markdown, JSON or CSV file to say what it contains. The original bytes stay available. A timestamped transcript can be converted to a transcript file with captions. Plain speech without timings cannot supply real cue times.
 
-Studio saves in the current browser. A study ZIP carries the board, files, method connections and results. Its linked-data index includes folder memberships and source identifiers. On first opening an older workbench, Studio brings its files and saved recipes onto the board. The recipes become frames with individual bricks.
+## Projects
+
+Click the project name to start a new board, rename this one or switch to another. **Saved in this browser** identifies a local browser copy. On browsers that support directory access, choose **Save to folder…** to link a directory. The status names the directory after a successful write. Use **Open project folder…** to reopen a saved project. A study ZIP remains available for transferring work between browsers.
+
+A linked directory contains the project manifest, the files on the board and the output files. Still frames appear as ordinary image files in a folder. Retain the manifest and the Brickbox data directory to reopen the entire board, including its wiring. Use **Open project folder…** after editing files outside Studio. New files under `Files/` appear on the board. An edited input keeps its earlier version, while an edited output becomes a separate file under **From disk** and the brick retains its original result. Existing studies retain their identifiers and source links. Factory bricks declare their input and output extensions in plain JSON.
 
 ## Verification
 
-The [freeform browser test](../tests/studio-freeform.py) drops two disk-backed files onto the canvas in Chromium, sends the video through the sample flow, and drags the resulting WAV directly into a pitch brick. It reads the downloaded pitch CSV, files that result in a nested folder and reloads the board. It also checks the placement of the inlet and tray on desktop and at 390px. The [import test](../tests/studio-import-workbench.py) covers older data and interrupted saves. The [board model tests](../tests/board-model.py) cover relationships and archive round trips.
+- [Board interaction](../tests/studio-freeform.py) covers a desktop file drop, audio-to-transcript and audio-to-pitch runs, nested filing, and a 390px touch viewport.
+- [Folders](../tests/studio-folder-transfer.py), [trays](../tests/studio-brick-trays.py) and [file types](../tests/studio-file-kinds.py) exercise real folders and image results, copy and move, shared outputs, empty trays, file interpretation and timed captions.
+- [Projects](../tests/studio-projects.py) exercises independent projects, disk reads and writes with browser directory handles, including conflicting changes. The test substitutes a browser-private directory for the native folder picker.
+- [Factory](../tests/studio-factory.py) and [Factory on the board](../tests/studio-factory-board.py) cover JavaScript and WebAssembly, downloadable packages, a real file handoff and running a backed-up brick in a fresh browser profile.
+- [Older workbenches](../tests/studio-import-workbench.py) and [board archives](../tests/board-model.py) cover migration and portable copies.
 
-The initial board also passed axe’s automated WCAG A and AA checks at 1440px and 390px. The phone check uses browser emulation. The desktop drop uses Chromium's operating-system file event path. Neither check exercises Windows Explorer itself or a physical phone. Folders organize this browser's copies of files. They do not sync changes back to folders on disk.
+The initial board, Factory, home page and field guide passed automated axe WCAG A/AA checks at 390px and 1440px with no horizontal page overflow. The phone checks use browser emulation. The desktop drag checks use Chromium’s operating-system file event path. The button-based directory picker supplies files and their paths. To include empty subfolders as well, drag the directory onto the board. Native Windows Explorer and physical phones remain untested.

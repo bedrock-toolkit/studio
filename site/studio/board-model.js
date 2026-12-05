@@ -1,4 +1,6 @@
-import { accepts, checkArtifact } from "./engine.js";
+import { canJoinBricks } from "./factory-board.js";
+import { validateFactoryPackageShape } from "./factory-registry.js";
+import { checkArtifact } from "./engine.js";
 import { machineSkills, validateMachine } from "./machine-runner.js";
 
 // The board belongs to the study. Keys for graph nodes are supplied by the
@@ -123,13 +125,13 @@ const machineOutputTypes = new Set(machineSkills.map((skill) => skill.output));
 
 const methods = new Map(machineSkills.map((skill) => [skill.id, skill]));
 
-function outputData(outputs, outputIds) {
+function outputData(outputs, outputIds, custom = false) {
   if (!Array.isArray(outputs)) bad();
   for (const result of outputs) {
     const artifact = result?.artifact;
     if (
       !validKey(result?.name) ||
-      !machineOutputTypes.has(artifact?.type) ||
+      (!custom && !machineOutputTypes.has(artifact?.type)) ||
       !validKey(artifact.id) ||
       artifact.provenance?.["@id"] !== artifact.id ||
       outputIds.has(artifact.id)
@@ -177,10 +179,19 @@ export function restoreBoardArtifact(artifact) {
   checkBoardArtifact(artifact);
   return artifact;
 }
+function mediaURLs(item) {
+  const values = item.kind === "flow-brick"
+    ? item.outputs.map(output => output.artifact)
+    : [item.artifact];
+  return values.map(artifact => artifact?.value.url).filter(url => url?.startsWith("blob:"));
+}
+export function releaseUnusedMedia(board, candidates) {
+  if (!candidates.length) return;
+  const live = new Set(board.items.flatMap(mediaURLs));
+  for (const url of new Set(candidates)) if (!live.has(url)) URL.revokeObjectURL(url);
+}
 export function releaseBoard(board) {
-  for (const item of board?.items || [])
-    if (item.kind === "board-file" && item.artifact.value.url?.startsWith("blob:"))
-      URL.revokeObjectURL(item.artifact.value.url);
+  for (const url of new Set((board?.items || []).flatMap(mediaURLs))) URL.revokeObjectURL(url);
 }
 function checkRelations(items, item) {
   const parentField = item.kind === "flow-brick" ? "from" : "parentId";
@@ -192,7 +203,7 @@ function checkRelations(items, item) {
     if (parentField === "from") {
       if (
         parent.kind !== "flow-brick" ||
-        !accepts(methods.get(child.skillId).inputs, methods.get(parent.skillId).output)
+        !canJoinBricks(parent, child)
       )
         bad();
     } else if (parent.kind !== "file-folder") bad();
@@ -217,12 +228,32 @@ function itemData(value, id, outputIds) {
     if (!colors.has(value.color)) bad();
     item.color = value.color;
   }
+  if (item.kind === "section" && value.members !== undefined) {
+    if (!Array.isArray(value.members) || !value.members.every(key => validKey(key) && key !== id)) bad();
+    item.members = [...new Set(value.members)];
+  }
   if (item.kind === "flow-brick") {
-    if (!methods.has(value.skillId)) bad();
+    if (value.factory) {
+      validateFactoryPackageShape(value.factory);
+      if (value.factory.id !== value.skillId) bad();
+      item.factory = value.factory;
+    } else if (!methods.has(value.skillId)) bad();
     item.skillId = value.skillId;
     item.from = fieldKey(value.from);
     item.keep = value.keep === true;
-    item.outputs = outputData(value.outputs ?? [], outputIds);
+    if (value.frameCount != null) {
+      if (item.skillId !== "frames" || !Number.isInteger(value.frameCount) || value.frameCount < 1 || value.frameCount > 12) bad();
+      item.frameCount = value.frameCount;
+    }
+    if (value.fileStem != null) {
+      if (typeof value.fileStem !== "string" || value.fileStem.length > 80 || /[<>:"/\\|?*\x00-\x1f]/.test(value.fileStem)) bad();
+      item.fileStem = value.fileStem;
+    }
+    if (value.hiddenOutputIds != null) {
+      if (!Array.isArray(value.hiddenOutputIds) || !value.hiddenOutputIds.every(validKey)) bad();
+      item.hiddenOutputIds = [...new Set(value.hiddenOutputIds)];
+    }
+    item.outputs = outputData(value.outputs ?? [], outputIds, Boolean(item.factory));
   }
   if (item.kind === "board-file" || item.kind === "file-folder")
     item.parentId = fieldKey(value.parentId);
@@ -310,12 +341,7 @@ export function removeItem(board, id) {
     if (item.parentId === id) item.parentId = removed.parentId || null;
     if (item.from === id) item.from = null;
   }
-  if (
-    removed.kind === "board-file" &&
-    removed.artifact.value.url?.startsWith("blob:") &&
-    !board.items.some((it) => it.artifact?.value.url === removed.artifact.value.url)
-  )
-    URL.revokeObjectURL(removed.artifact.value.url);
+  releaseUnusedMedia(board, mediaURLs(removed));
   delete board.positions[id];
   return true;
 }
@@ -397,6 +423,9 @@ export async function restoreBoard(raw) {
         continue;
       }
       const value = { ...serialized };
+      if (value.kind === "flow-brick" && value.factory && Array.isArray(value.outputs)) {
+        value.outputs = value.outputs.map(output => ({...output, artifact:restoreBoardArtifact(output.artifact)}));
+      }
       if (value.kind === "image") value.blob = await checkedRaster(value.blob);
       if (value.kind === "board-file") {
         if (!validKey(value.name) || !validKey(value.id)) bad();

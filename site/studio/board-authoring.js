@@ -1,10 +1,8 @@
-import { addItem, removeItem, setBoardTextStyle, updateItem } from "./board-model.js";
+import { addItem, removeItem, updateItem } from "./board-model.js";
 import { snapPoint } from "./board-grid.js";
 import { boardColors, defaultObjectSize } from "./board-objects.js";
 
 const kinds = ["note", "text", "title", "section"];
-const names = { note: "Note", text: "Text", title: "Title", section: "Frame name" };
-const wordKey = (kind) => (kind === "section" || kind === "title" ? "title" : "text");
 const hintFor = (kind) =>
   kind === "section"
     ? "Drag to draw a frame"
@@ -41,6 +39,7 @@ function stop(event) {
 
 export function createBoardAuthoring({
   study,
+  boardText,
   viewport,
   world,
   camera,
@@ -123,57 +122,15 @@ export function createBoardAuthoring({
     focusBoard();
   }
 
-  function positionTools(reveal = false) {
-    const e = editor;
-    if (!e) return;
+  function revealFrameName() {
+    const field = editor.input.getBoundingClientRect();
     const visible = viewport.getBoundingClientRect();
-    const zoom = camera.getState().zoom;
-    const toolbar = e.host.querySelector(".board-inline-tools");
-    const clamp = (v, min, max) => Math.max(min, Math.min(v, Math.max(min, max)));
-    let field = e.input.getBoundingClientRect();
-    // A wide section may extend far beyond the screen. Bring its label into
-    // view without trying to fit the entire frame; leave room for the tool rail.
     const left = visible.left + Math.min(72, visible.width / 5);
     const top = visible.top + Math.min(74, visible.height / 5);
-    if (reveal) {
-      const x = clamp(
-        field.left,
-        left,
-        visible.right - Math.min(field.width, visible.width - 90) - 12,
-      );
-      const y = clamp(
-        field.top,
-        top,
-        visible.bottom - Math.min(field.height, visible.height / 2) - 66,
-      );
-      if (Math.abs(x - field.left) > 0.5 || Math.abs(y - field.top) > 0.5)
-        camera.panBy(x - field.left, y - field.top);
-      field = e.input.getBoundingClientRect();
-    }
-    if (!toolbar) return;
-    const scale = toolbar.getBoundingClientRect();
-    const origin = e.host.getBoundingClientRect();
-    const x = clamp(field.left, left, visible.right - scale.width - 8);
-    const y = clamp(field.bottom + 5, top, visible.bottom - scale.height - 70);
-    toolbar.style.left = (x - origin.left) / zoom + "px";
-    toolbar.style.top = (y - origin.top) / zoom + "px";
-  }
-  function paintEditor() {
-    const e = editor;
-    if (!e) return;
-    e.host.dataset.kind = e.kind;
-    e.host.dataset.color = e.color || "sky";
-    e.input.setAttribute("aria-label", names[e.kind]);
-    e.input.enterKeyHint = ["section", "title"].includes(e.kind) ? "done" : "enter";
-    e.input.placeholder = {
-      note: "Write a note",
-      text: "Write something",
-      title: "Title",
-      section: "Frame name",
-    }[e.kind];
-    for (const control of e.host.querySelectorAll("[data-text-kind]")) {
-      control.setAttribute("aria-pressed", String(control.dataset.textKind === e.kind));
-    }
+    const x = Math.max(left, Math.min(field.left, visible.right - Math.min(field.width, visible.width - 90) - 12));
+    const y = Math.max(top, Math.min(field.top, visible.bottom - field.height - 66));
+    if (Math.abs(x - field.left) > 0.5 || Math.abs(y - field.top) > 0.5)
+      camera.panBy(x - field.left, y - field.top);
   }
   function persistText() {
     const e = editor;
@@ -191,16 +148,13 @@ export function createBoardAuthoring({
       }
       return;
     }
-    const key = wordKey(e.kind);
-    const data = { [key]: value };
+    const data = { title: value };
     if (e.color) data.color = e.color;
     if (!e.item) {
       e.item = addItem(e.board, { id: e.id, kind: e.kind, ...data }, e.box);
       e.host.dataset.itemId = e.item.id;
     } else {
-      const converted = e.item.kind !== e.kind;
-      if (converted) setBoardTextStyle(e.board, e.item.id, e.kind);
-      if (!converted && e.item[key] === value && (!e.color || e.item.color === e.color)) return;
+      if (e.item.title === value && (!e.color || e.item.color === e.color)) return;
       updateItem(e.board, e.item.id, data);
     }
     study.touch();
@@ -223,19 +177,28 @@ export function createBoardAuthoring({
     disarm();
     closeEditor();
     const box = item ? { ...defaultObjectSize(kind), ...position } : snapPoint({ ...defaultObjectSize(kind), ...position });
+    if (kind !== "section") {
+      const created = item || addItem(study.board, {kind, ...(color ? {color} : {})}, box);
+      if (!item) boardText.draft(created);
+      sync();
+      selectVisible(created.id);
+      return boardText.focus(created);
+    }
     const host = make("div", "board-inline-editor");
     host.dataset.boardInline = "";
     host.dataset.boardControl = "";
     if (item) host.dataset.itemId = item.id;
     locate(host, box);
-    const input = make(kind === "section" ? "input" : "textarea", "board-inline-input");
-    input.value = item?.[wordKey(kind)] || "";
+    const input = make("input", "board-inline-input");
+    input.value = item?.title || "";
+    input.setAttribute("aria-label", "Frame name");
+    input.placeholder = "Frame name";
+    input.enterKeyHint = "done";
+    host.dataset.kind = kind;
+    host.dataset.color = color || "sky";
     input.autocomplete = "off";
     input.setAttribute("aria-keyshortcuts", "Escape Control+Enter Meta+Enter");
     input.spellcheck = true;
-    const toolbar = make("div", "board-inline-tools");
-    toolbar.setAttribute("role", "group");
-    toolbar.setAttribute("aria-label", "Text controls");
     const e = {
       host,
       input,
@@ -248,39 +211,8 @@ export function createBoardAuthoring({
       box,
     };
     editor = e;
-    if (kind === "text" || kind === "title") {
-      for (const [key, label] of [
-        ["text", "Body text"],
-        ["title", "Title"],
-      ]) {
-        const toggle = button(label, () => {
-          if (editor !== e) return;
-          e.kind = key;
-          paintEditor();
-          positionTools(true);
-          persistText();
-          input.focus({ preventScroll: true });
-        });
-        toggle.dataset.textKind = key;
-        toolbar.append(toggle);
-      }
-    }
-    if (kind === "note") {
-      const select = make("select");
-      select.setAttribute("aria-label", "Note colour");
-      for (const [key, label] of Object.entries(boardColors)) select.append(new Option(label, key));
-      select.value = color || "gold";
-      select.addEventListener("change", () => {
-        e.color = select.value;
-        paintEditor();
-        persistText();
-      });
-      toolbar.append(select);
-    }
     host.append(input);
-    if (toolbar.childElementCount) host.append(toolbar);
     world.append(host);
-    paintEditor();
     input.addEventListener("input", persistText);
     host.addEventListener("keydown", (event) => {
       if (event.target === input && ["Backspace", "Delete"].includes(event.key)) {
@@ -295,9 +227,7 @@ export function createBoardAuthoring({
       } else if (
         event.target === input &&
         event.key === "Enter" &&
-        (event.ctrlKey ||
-          event.metaKey ||
-          (!event.shiftKey && ["section", "title"].includes(e.kind)))
+        !event.shiftKey
       ) {
         stop(event);
         closeEditor({ focus: true });
@@ -305,20 +235,17 @@ export function createBoardAuthoring({
     });
     input.focus({ preventScroll: true });
     if (item) input.setSelectionRange(input.value.length, input.value.length);
-    positionTools(true);
+    revealFrameName();
     return true;
   }
   function edit(item) {
     if (!item || !kinds.includes(item.kind) || !study.board.positions[item.id]) return false;
+    if (item.kind !== "section") return boardText.focus(item);
     if (editor?.item?.id === item.id) {
       editor.input.focus({ preventScroll: true });
       return true;
     }
-    const color =
-      item.kind === "note" || item.kind === "section"
-        ? item.color || (item.kind === "note" ? "gold" : "sky")
-        : undefined;
-    return begin(item.kind, study.board.positions[item.id], color, item);
+    return begin("section", study.board.positions[item.id], item.color || "sky", item);
   }
 
   function paletteForNotes() {
@@ -582,8 +509,6 @@ export function createBoardAuthoring({
       if (editor) closeEditor({ detached: true });
     } else if (editor?.item && !board.items.some((item) => item.id === editor.item.id)) {
       closeEditor({ detached: true });
-    } else if (editor) {
-      positionTools();
     }
   }
   return {

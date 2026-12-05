@@ -55,3 +55,15 @@
 .bf-destination {display:flex;align-items:center;gap:9px;text-align:left;overflow-wrap:anywhere;}
 .bf-paper .bf-photo { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
 #dialog-body > .bf-photo { display:block; max-width:100%; max-height:60dvh; object-fit:contain; }
+.bf-form select {
+  min-height:44px; padding:6px 9px; font:inherit; border:1px solid #7d8277;
+  border-radius:4px; background:#fffefa; color:#272c26;
+}
+.bf-form summary { min-height:44px; align-content:center; cursor:pointer; }
+.bf-file-start { margin:0; min-width:0; }
+.bf-file-start figcaption { font-weight:650; }
+.bf-file-start pre {
+  margin:6px 0 8px; padding:8px; max-height:9em; overflow:auto; white-space:pre-wrap;
+  overflow-wrap:anywhere; color:#272c26; background:#f3f5ed; border-left:2px solid #7d8277;
+}
+.nf-preview .bf-photo { display:block; max-width:100%; max-height:60dvh; object-fit:contain; }

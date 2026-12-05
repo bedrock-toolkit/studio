@@ -64,21 +64,19 @@ def authored_objects(page, width):
     write_inline(page,"Meet at platform four")
     expect(board.locator('.board-item[data-kind="text"]')).to_contain_text("Meet at platform four")
 
-    tools.get_by_role("button", name="Add image").click()
-    dialog.get_by_label("Image file").set_input_files({"name":"platform.png", "mimeType":"image/png", "buffer":png(64)})
-    dialog.get_by_label("Image description").fill("A station sign")
-    dialog.get_by_label("Caption (optional)").fill("Field observation")
-    dialog.get_by_role("button", name="Add to board").click()
-    photo = board.locator('.board-item[data-kind="image"]')
-    expect(photo.get_by_alt_text("A station sign")).to_be_attached()
+    expect(tools.get_by_role("button", name="Add image")).to_have_count(0)
+    with page.expect_file_chooser() as picker:
+        tools.locator('[data-board-tool="file"]').click()
+    picker.value.set_files({"name":"platform.png", "mimeType":"image/png", "buffer":png(64)})
+    pictures = board.locator('.board-item[data-kind="board-file"]').filter(has_text="platform")
+    expect(pictures).to_have_count(1)
+    photo = pictures.first
     assert pixel(photo) == 64
-    key = photo.get_attribute("data-key")
-    open_item(photo)
-    dialog.get_by_label("Replace image (optional)").set_input_files({"name":"platform.png", "mimeType":"image/png", "buffer":png(190)})
-    dialog.get_by_role("button", name="Save changes").click()
-    expect(dialog).to_be_hidden()
-    assert photo.get_attribute("data-key") == key
-    assert pixel(photo) == 190, "Board kept the previous same-name image"
+    with page.expect_file_chooser() as picker:
+        tools.locator('[data-board-tool="file"]').click()
+    picker.value.set_files({"name":"platform.png", "mimeType":"image/png", "buffer":png(190)})
+    expect(pictures).to_have_count(2)
+    assert pixel(photo) == 64 and pixel(pictures.last) == 190
     choose_from_library(page, "utility/goal")
     goal = board.locator('.board-item[data-kind="utility"]').filter(has_text="Research goal")
     expect(goal).to_have_count(1)
@@ -145,7 +143,7 @@ def exercise(page, url, width):
     assert not dialog.get_by_label("Check before continuing").count()
     expect(dialog.get_by_text("How did you find your train?",exact=True)).to_be_visible()
     page.locator("#close").click()
-    expect(page.locator("#board-local-status")).to_have_text("Saved on this device")
+    expect(page.locator("#board-local-status")).to_have_text("Saved in this browser")
     page.reload(wait_until="networkidle")
     copied_view = method_items(page, "review").filter(has_text="Read the words")
     expect(copied_view).to_have_count(1)
@@ -153,7 +151,7 @@ def exercise(page, url, width):
     expect(method_items(page,"turns").first.locator(".flow-state")).to_have_attribute("data-state","done")
     for key, before in locations.items():
         assert geometry(page.locator(f'#board-items .board-item[data-key="{key}"]')) == before
-    assert pixel(page.locator('#board-items .board-item[data-kind="image"]')) == 190
+    assert pixel(page.locator('#board-items .board-item[data-kind="board-file"]').filter(has_text="platform").last) == 190
     expect(page.locator(".authored-words").filter(has_text="Check accessibility")).to_be_attached()
     open_item(copied_view)
     expect(view.locator(".rv-turn").first).to_be_visible()
@@ -177,6 +175,6 @@ if __name__ == "__main__":
                 exercise(page,f"http://127.0.0.1:{server.server_port}/studio/board.html",width)
                 assert not errors,errors
                 page.close()
-                print(f"{width}px: inline text, local image replacement, custom review, contextual run and reload passed.")
+                print(f"{width}px: direct text, generic image uploads, custom review, contextual run and reload passed.")
             browser.close()
         server.shutdown()

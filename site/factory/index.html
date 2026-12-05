@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf9f3" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Brick Factory · Brickbox</title>
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="factory.css" />
+  </head>
+  <body>
+    <header class="navigation">
+      <a class="brand" href="../"
+        ><img src="../assets/favicon.svg" alt="" width="31" height="31" />Brickbox</a
+      ><a href="../studio/board.html">Open board <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <div class="page-title">
+        <h1>Brick Factory<span aria-hidden="true">.</span></h1>
+        <p>Turn your code into a brick. Try it on a file, then add it to your board.</p>
+      </div>
+      <div class="workshop">
+        <section class="builder" aria-label="Build your brick">
+          <h2>Start with your code</h2>
+          <div class="drop" id="code-drop">
+            <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
+              <path
+                d="M5 10h8l2 3h12v13H5zM10 10V6h14v7M13 18l-3 2 3 2m6-4 3 2-3 2m-2-5-2 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
+            <div>
+              <strong id="drop-title">Drop your code here</strong
+              ><small id="drop-detail"
+                >JavaScript, precompiled WebAssembly or a brick package</small
+              >
+            </div>
+            <button type="button" class="button primary" id="browse">Choose file</button>
+            <input type="file" id="code" accept=".js,.mjs,.wasm,.zip" hidden />
+          </div>
+          <button type="button" class="text-button" id="example">Use the word-count example</button>
+          <details id="contract">
+            <summary>What should my code do?</summary>
+            <p>
+              JavaScript bricks export <code>run(file)</code>. Read the browser File and return
+              text, bytes, a Blob or a File. Bundle any dependencies into the module.
+            </p>
+            <pre><code>export async function run(file) {
+  return (await file.text()).trim();
+}</code></pre>
+            <p>
+              For WebAssembly, upload a compiled module with no imports. Export <code>memory</code>,
+              <code>alloc(size)</code>, <code>run(pointer, size)</code> and
+              <code>result_len()</code>. The last two return the start and length of the result in
+              bytes.
+            </p>
+            <p>
+              A test runs locally with one file of up to 32 MB and a 15-second time limit. Code can
+              be up to 8 MB.
+            </p>
+          </details>
+          <div id="code-status" class="status" role="status"></div>
+          <form id="form" hidden>
+            <h2>Give it a job</h2>
+            <label
+              >Brick name<input name="name" required maxlength="90" placeholder="Count words"
+            /></label>
+            <label
+              >What does it do?<input
+                name="description"
+                required
+                maxlength="1000"
+                placeholder="Count the words in a transcript."
+            /></label>
+            <div class="pair">
+              <label>Input extensions<input name="accepts" required placeholder="txt, md" /></label
+              ><label>Output extension<input name="produces" required placeholder="csv" /></label>
+            </div>
+            <details id="method">
+              <summary>Author and method</summary>
+              <label>Made by<input name="author" maxlength="120" autocomplete="name" /></label>
+              <label
+                >When should someone use caution?<textarea
+                  name="limitations"
+                  rows="2"
+                  maxlength="3000"
+                ></textarea>
+              </label>
+              <label>Source or reference<input name="reference" maxlength="1500" /></label>
+            </details>
+            <button type="button" class="text-button" id="edit-docs">
+              Edit SKILL.md and skill.json
+            </button>
+          </form>
+        </section>
+        <section class="test-area" aria-labelledby="test-heading">
+          <header class="bench-head">
+            <h2 id="test-heading">Test bench</h2>
+            <span class="fastener" aria-hidden="true"></span>
+          </header>
+          <div class="bench-surface">
+            <div class="preview" id="preview">
+              <svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true">
+                <path
+                  d="M3 9h22v13H3zm4 0V6h4v3m6 0V6h4v3m-12 5h10m-10 4h6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <div>
+                <strong id="brick-name">Your brick</strong
+                ><span id="brick-by">Choose code to get started</span>
+              </div>
+            </div>
+            <div class="pipe" aria-hidden="true"></div>
+            <div class="file-slot" id="test-drop">
+              <strong id="test-label">Test file</strong>
+              <p id="file-hint">Add your code first.</p>
+              <button type="button" class="button" id="choose-test" disabled>
+                Choose test file
+              </button>
+              <button type="button" class="text-button" id="sample" hidden>Use sample text</button>
+              <input id="test-file" type="file" hidden />
+            </div>
+          </div>
+          <div class="bench-controls">
+            <button type="button" class="button primary" id="run" disabled>Run test</button
+            ><button type="button" class="text-button" id="cancel" hidden>Stop</button>
+          </div>
+          <div class="status" id="run-status" role="status"></div>
+          <div id="result" hidden>
+            <h3>Output</h3>
+            <a id="download-result"></a>
+            <pre id="result-text" hidden></pre>
+          </div>
+          <div id="finish" hidden>
+            <button type="button" class="button primary" id="install">Add to board</button>
+            <button type="button" class="button" id="save-folder" hidden>Save to folder</button>
+            <button type="button" class="text-button" id="download">Download ZIP</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="documents" aria-labelledby="docs-title">
+      <div class="dialog-head">
+        <h2 id="docs-title">Package files</h2>
+        <button class="button" id="dismiss" aria-label="Close package files">×</button>
+      </div>
+      <label>skill.json<textarea id="manifest" rows="8" spellcheck="false"></textarea></label>
+      <label>SKILL.md<textarea id="markdown" rows="8" spellcheck="false"></textarea></label>
+      <button class="button primary" id="apply">Apply edits</button>
+      <p id="docs-error" class="status" role="alert"></p>
+    </dialog>
+    <script type="module" src="factory.js"></script>
+  </body>
+</html>

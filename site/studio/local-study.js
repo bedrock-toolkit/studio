@@ -4,9 +4,9 @@ const DB_NAME = "brickbox-studio-workspace";
 const HEAD = "current";
 const CONFLICT =
   "Another tab saved this study first. Export this tab’s work before reloading.";
-function openDatabase() {
+function openDatabase(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore("desk");
       request.result.createObjectStore("values");
@@ -170,7 +170,7 @@ function writeWorkspace(db, base, graph, values, replace, erase = false) {
 
 export async function openLocalStudy(
   study,
-  { createInitial, onStatus = () => {} },
+  { createInitial, onStatus = () => {}, projectKey = "default" },
 ) {
   let db,
     generation = null,
@@ -198,7 +198,7 @@ export async function openLocalStudy(
     }
   }
   try {
-    db = await openDatabase();
+    db = await openDatabase(projectKey === "default" ? DB_NAME : DB_NAME + "-" + projectKey);
   } catch {
     await startInterview();
     status(
@@ -243,14 +243,14 @@ export async function openLocalStudy(
   previousEpoch = study.epoch;
   if (restored && !boardUpgraded) {
     last = study.revision;
-    status("saved", "Saved on this device");
+    status("saved", "Saved in this browser");
   }
   async function write() {
     do {
       const version = study.revision,
         epoch = study.epoch;
       try {
-        status("saving", "Saving on this device…");
+        status("saving", "Saving in this browser…");
         const { graph, values } = dehydrate(study.capture());
         generation = await writeWorkspace(
           db,
@@ -275,7 +275,7 @@ export async function openLocalStudy(
         return false;
       }
     } while (!disposed && !study.disposed && last !== study.revision);
-    status("saved", "Saved on this device");
+    status("saved", "Saved in this browser");
     return true;
   }
   function flush() {
@@ -300,7 +300,7 @@ export async function openLocalStudy(
     if (disposed || clearing || observed === study.revision) return;
     observed = study.revision;
     if (last === observed || conflict || blockedEpoch === study.epoch) return;
-    status("saving", "Saving on this device…");
+    status("saving", "Saving in this browser…");
     // Coalesce a typing burst while bounding the interval before the next write.
     if (!inFlight && timer === undefined) timer = setTimeout(flush, 150);
   }
@@ -337,7 +337,7 @@ export async function openLocalStudy(
       blockedEpoch = undefined;
       last = observed = study.revision;
       study.markSaved(last);
-      status("saved", "Saved on this device");
+      status("saved", "Saved in this browser");
     } catch (error) {
       if (error.name === "VersionError") {
         conflict = true;
@@ -365,7 +365,7 @@ export async function openLocalStudy(
     if (saved && !sampleLoaded)
       status(
         "saved",
-        "The sample could not open. Your empty interview is saved on this device.",
+        "The sample could not open. Your empty interview is saved in this browser.",
       );
   }
   return {

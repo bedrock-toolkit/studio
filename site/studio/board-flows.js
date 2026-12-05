@@ -453,7 +453,7 @@ function availableConnection(output, input) {
 }
 
 function bezier(start, end) {
-  const reach = Math.min(150, Math.max(30, Math.abs(end.x - start.x) * 0.5));
+  const reach = Math.min(120, Math.max(0, (end.x - start.x) * 0.5));
   return (
     "M" +
     start.x +
@@ -602,60 +602,34 @@ export function flowPorts(entry, { chooseInput, chooseOutput }) {
   return fragment;
 }
 
-function wirePath(source, target, labelWidth) {
+function wirePath(source, target) {
   const a = { x: source.x + source.width, y: source.y + source.height / 2 };
   const b = { x: target.x, y: target.y + target.height / 2 };
-  if (b.x - a.x >= Math.max(40, labelWidth + 12))
-    return {
-      path: bezier(a, b),
-      handle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-    };
-  // When the user moves the input left of its output, go round both faces.
-  // Reserve a small straight run beside each port before rounding the turn.
-  const above = Math.min(source.y, target.y) - 32;
-  const below =
-    Math.max(source.y + source.height, target.y + target.height) + 32;
-  const lane = a.y + b.y - 2 * above <= 2 * below - a.y - b.y ? above : below;
-  const sign = lane < a.y ? -1 : 1;
-  const r = 9,
-    right = Math.max(a.x + 26, b.x + 26),
-    left = Math.min(b.x - 26, a.x - 26);
-  const path = [
-    "M",
-    a.x,
-    a.y,
-    "H",
-    right - r,
-    "Q",
-    right,
-    a.y,
-    right,
-    a.y + sign * r,
-    "V",
-    lane - sign * r,
-    "Q",
-    right,
-    lane,
-    right - r,
-    lane,
-    "H",
-    left + r,
-    "Q",
-    left,
-    lane,
-    left,
-    lane - sign * r,
-    "V",
-    b.y + sign * r,
-    "Q",
-    left,
-    b.y,
-    left + r,
-    b.y,
-    "H",
-    b.x,
-  ].join(" ");
-  return { path, handle: { x: (right + left) / 2, y: lane } };
+  const halfway = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (a.x <= b.x) return { path: bezier(a, b), handle: halfway };
+
+  // With fixed left/right ports, a backward connection needs a turn. Use
+  // the gap between rows whenever possible, instead of circling both rows.
+  const sourceBottom = source.y + source.height, targetBottom = target.y + target.height;
+  let lane;
+  if (sourceBottom < target.y) lane = (sourceBottom + target.y) / 2;
+  else if (targetBottom < source.y) lane = (targetBottom + source.y) / 2;
+  else {
+    const top = Math.min(source.y, target.y) - 20;
+    const bottom = Math.max(sourceBottom, targetBottom) + 20;
+    lane = halfway.y - top < bottom - halfway.y ? top : bottom;
+  }
+  const exit = a.x + 17, enter = b.x - 17;
+  const points = [a, {x:exit, y:a.y}, {x:exit, y:lane}, {x:enter,y:lane}, {x:enter,y:b.y}, b];
+  let path = 'M' + a.x + ' ' + a.y;
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i-1], p = points[i], next = points[i+1];
+    const radius = Math.min(8, Math.hypot(p.x-prev.x,p.y-prev.y)/2, Math.hypot(next.x-p.x,next.y-p.y)/2);
+    const before = [p.x + Math.sign(prev.x-p.x)*radius, p.y + Math.sign(prev.y-p.y)*radius];
+    const after = [p.x + Math.sign(next.x-p.x)*radius, p.y + Math.sign(next.y-p.y)*radius];
+    path += ' L' + before.join(' ') + ' Q' + p.x + ' ' + p.y + ' ' + after.join(' ');
+  }
+  return { path: path + ' L' + b.x + ' ' + b.y, handle: { x: halfway.x, y: lane } };
 }
 
 const boards = new WeakMap();
@@ -850,7 +824,7 @@ export function drawBoardEdges(svg, entries, remove) {
       wire.backing.setAttribute("width", wire.labelWidth);
       wire.backing.setAttribute("x", -wire.labelWidth / 2);
     }
-    const { path, handle } = wirePath(collected || source, entry, wire.labelWidth);
+    const { path, handle } = wirePath(collected || source, entry);
     wire.caption.setAttribute("visibility", type ? "visible" : "hidden");
     wire.caption.setAttribute(
       "transform",
@@ -908,7 +882,7 @@ export function drawNativeEdges(svg, entries, disconnect, locked) {
       wire.caption.remove();
       layer.wires.set(id, wire);
     }
-    const route = wirePath(parent, child, 0);
+    const route = wirePath(parent, child);
     for (const element of [wire.line, wire.activity, wire.hit]) element.setAttribute("d",route.path);
     wire.handle.setAttribute("transform", "translate(" + route.handle.x + " " + route.handle.y + ")");
     wire.entry = {node:child.item};

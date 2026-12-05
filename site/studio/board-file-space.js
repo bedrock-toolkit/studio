@@ -1,7 +1,27 @@
 import { addItem, place, removeItem, updateItem } from "./board-model.js";
-import { importMachineFile, previewMachineFile, downloadMachineFile } from "./machine-files.js";
+import {
+  importMachineFile,
+  previewMachineFile,
+  downloadMachineFile,
+  isRasterFile,
+} from "./machine-files.js";
+import {
+  entriesFromFiles,
+  folderOutput,
+  outputChildren,
+  outputFolderName,
+  pickDirectoryFiles,
+  readDropEntries,
+} from "./board-directories.js";
+import { fileKindLabel, fileRolePanel } from "./file-kinds.js";
 import { releaseSource, supportingFile } from "./source.js";
-import { boardFiles, boardFileDragType, fileKey } from "./board-file-inputs.js";
+import {
+  boardFiles,
+  boardFileDragType,
+  boardFolderDragType,
+  tileDragType,
+  fileKey,
+} from "./board-file-inputs.js";
 import {
   emptyFolderSize,
   fileSize,
@@ -11,13 +31,8 @@ import {
   snapFilePoint,
 } from "./board-file-layout.js";
 
-const tileType = "application/x-brickbox-board-file-tile";
 const isFolder = (item) => item?.kind === "file-folder";
 const isFile = (item) => item?.kind === "board-file";
-const isRaster = (artifact) =>
-  artifact.value.blob instanceof Blob &&
-  /^image\/(?:png|jpeg|gif|webp|avif)$/i.test(artifact.value.blob.type);
-const fileExtension = (name) => name.match(/\.([^./\\]+)$/)?.[1]?.toUpperCase() || "";
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -31,15 +46,6 @@ function icon(name) {
   svg.setAttribute("aria-hidden", "true");
   svg.append(use);
   return svg;
-}
-function imagePreview(artifact, alt) {
-  const img = el("img", "bf-photo");
-  img.alt = alt;
-  img.draggable = false;
-  const url = URL.createObjectURL(artifact.value.blob);
-  img.onload = img.onerror = () => URL.revokeObjectURL(url);
-  img.src = url;
-  return img;
 }
 function button(text, handler, cls = "button") {
   const control = el("button", cls, text);
@@ -97,76 +103,168 @@ export function createBoardFileSpace({
     }
     return snapFilePoint(placement);
   }
+  function siblingName(name, parentId, exceptId) {
+    const used = new Set(
+      board()
+        .items.filter(
+          (item) =>
+            item.id !== exceptId &&
+            (isFolder(item) || isFile(item)) &&
+            item.parentId === (parentId || null),
+        )
+        .map((item) => item.name || item.title),
+    );
+    if (!used.has(name)) return name;
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    let n = 2;
+    while (used.has(stem + " (" + n + ")" + ext)) n++;
+    return stem + " (" + n + ")" + ext;
+  }
+
+  function folderItem(name, point, parentId) {
+    return addItem(
+      board(),
+      { kind: "file-folder", title: siblingName(name, parentId), parentId: folderId(parentId) },
+      { ...snapFilePoint(point), ...emptyFolderSize },
+    );
+  }
   function fileItem(file, position, parentId) {
     return addItem(
       board(),
       {
         kind: "board-file",
         artifact: file.artifact,
-        name: file.name,
+        name: siblingName(file.name, parentId),
         parentId: folderId(parentId),
       },
       { ...snapFilePoint(position), ...fileSize },
     );
   }
-  function placeFile(file, point, parent, revealFile = false) {
-    let item = board().items.find(
-      (candidate) => isFile(candidate) && fileKey(candidate.artifact) === fileKey(file.artifact),
-    );
-    if (item) {
-      updateItem(board(), item.id, { parentId: folderId(parent) });
-      place(board(), item.id, snapFilePoint(point));
-    } else item = fileItem(file, point, parent);
-    finish();
-    if (revealFile) reveal?.(item.id);
-    return item;
+  function placeFile(file, point, parentId, mode) {
+    if (folderOutput(file.artifact)) {
+      const children = outputChildren(file);
+      const folder = folderItem(outputFolderName(file), point, parentId);
+      for (const child of children) fileItem(child, point, folder.id);
+      return folder;
+    }
+    if (mode === "move" && isFile(file)) {
+      updateItem(board(), file.id, {
+        name: siblingName(file.name, parentId, file.id),
+        parentId: folderId(parentId),
+      });
+      place(board(), file.id, snapFilePoint(point));
+      return file;
+    }
+    if (isFile(file)) {
+      const original = file.artifact;
+      const id = "urn:uuid:" + crypto.randomUUID();
+      const artifact = {
+        ...original,
+        id,
+        provenance: {
+          ...original.provenance,
+          "@id": id,
+          "prov:wasDerivedFrom": { "@id": fileKey(original) },
+        },
+      };
+      if (original.value.blob instanceof Blob && original.value.url?.startsWith("blob:")) {
+        artifact.value = { ...original.value, url: URL.createObjectURL(original.value.blob) };
+      }
+      return fileItem({ name: file.name, artifact }, point, parentId);
+    }
+    return fileItem(file, point, parentId);
   }
-
-  async function importFiles(files, position = sceneCenter(), parentId = null) {
-    const target = board(),
-      imported = [],
-      errors = [];
-    for (const [index, file] of [...files].entries()) {
-      // Capture the board and destination before asynchronous media decoding.
-      let artifact;
-      try {
-        try {
-          artifact = await importMachineFile(file);
-        } catch {
-          // A file can be kept and downloaded even when no brick can read its format.
-          artifact = supportingFile(file);
+  async function importEntries(entries, position, parentId, target) {
+    const ready = [];
+    // Decode first. If the user switches projects or moves the destination in the
+    // meantime, no part of the selection lands in the newly opened project.
+    try {
+      for (const entry of entries) {
+        let artifact;
+        if (entry.file) {
+          try {
+            artifact = await importMachineFile(entry.file);
+          } catch {
+            artifact = supportingFile(entry.file);
+          }
         }
-        if (target !== board() || (parentId && !folderId(parentId))) {
-          releaseSource(artifact);
-          throw Error("The destination changed. Drop the files again.");
+        ready.push({ parts: entry.parts, artifact });
+      }
+      if (target !== board() || (parentId && !folderId(parentId))) {
+        throw Error("The destination changed. Drop the files again.");
+      }
+    } catch (error) {
+      for (const entry of ready) if (entry.artifact) releaseSource(entry.artifact);
+      announce(error.message);
+      return [];
+    }
+    const directories = new Map(),
+      added = [];
+    const roots = [];
+    function ensure(parts) {
+      let parent = parentId;
+      for (let i = 0; i < parts.length; i++) {
+        const path = JSON.stringify(parts.slice(0, i + 1));
+        if (!directories.has(path)) {
+          const folder = folderItem(parts[i], position, parent);
+          if (!parent) roots.push(folder);
+          directories.set(path, folder.id);
         }
-        imported.push(
-          fileItem(
-            { artifact, name: file.name },
-            {
-              x: position.x + (index % 3) * (fileSize.width + 16),
-              y: position.y + Math.floor(index / 3) * (fileSize.height + 16),
-            },
-            parentId,
-          ),
-        );
-      } catch (error) {
-        errors.push(error.message);
+        parent = directories.get(path);
+      }
+      return parent;
+    }
+    for (const { parts, artifact } of ready) {
+      if (!artifact) {
+        ensure(parts);
+        continue;
+      }
+      const parent = ensure(parts.slice(0, -1));
+      const file = fileItem({ artifact, name: parts.at(-1) }, position, parent);
+      added.push(file);
+      if (!parent) roots.push(file);
+    }
+    if (roots.length > 1) {
+      // Expanded directories can be wider than a tile. Measure them before laying
+      // out this drop, so two folders from the same selection never cover each other.
+      layout();
+      let x = position.x,
+        y = position.y,
+        rowHeight = 0;
+      for (const [i, root] of roots.entries()) {
+        if (i && i % 3 === 0) {
+          x = position.x;
+          y += rowHeight + 16;
+          rowHeight = 0;
+        }
+        place(board(), root.id, snapFilePoint({ x, y }));
+        const { width, height } = board().positions[root.id];
+        x += width + 16;
+        rowHeight = Math.max(rowHeight, height);
       }
     }
-    if (imported.length) finish();
-    announce(
-      errors[0] ||
-        (imported.length === 1 ? imported[0].name + " added." : imported.length + " files added."),
-    );
-    return imported;
+    if (ready.length) finish();
+    if (added.length)
+      announce(added.length === 1 ? added[0].name + " added." : added.length + " files added.");
+    else announce(directories.size ? "Folder added." : "This folder contains no files.");
+    return added;
   }
-
+  function importFiles(files, position = sceneCenter(), parentId = null) {
+    return importEntries(entriesFromFiles(files), position, parentId, board());
+  }
+  async function chooseFolder(position = sceneCenter(), parentId = null) {
+    const target = board();
+    const files = await pickDirectoryFiles();
+    if (files.length) await importEntries(entriesFromFiles(files), position, parentId, target);
+  }
   function chooseFiles(position = sceneCenter(), parentId = null) {
     const input = el("input");
     input.type = "file";
     input.multiple = true;
-    input.onchange = () => importFiles(Array.from(input.files), position, parentId);
+    const target = board();
+    input.onchange = () => importEntries(entriesFromFiles(input.files), position, parentId, target);
     input.click();
   }
 
@@ -184,6 +282,17 @@ export function createBoardFileSpace({
     const save = el("button", "button primary", editing ? "Save name" : "Create folder");
     save.type = "submit";
     form.append(label, error, save);
+    if (!editing && !afterCreate)
+      form.append(
+        button(
+          "Import folder from device",
+          () => {
+            closeDialog();
+            chooseFolder(position, parentId);
+          },
+          "plain",
+        ),
+      );
     form.onsubmit = (event) => {
       event.preventDefault();
       if (initialBoard !== board() || (parentId && !folderId(parentId))) {
@@ -226,7 +335,7 @@ export function createBoardFileSpace({
     folderForm(position || sceneCenter(), parentId);
   }
 
-  function sendToFolder(file) {
+  function sendToFolder(file, mode = isFile(file) ? "move" : "copy", onFiled) {
     const list = el("div", "bf-destinations");
     const choices = folders()
       .map((folder) => ({
@@ -238,8 +347,16 @@ export function createBoardFileSpace({
       .sort((a, b) => a.path.localeCompare(b.path));
     const send = (folder) => {
       closeDialog();
-      placeFile(file, board().positions[folder.id], folder.id, true);
-      announce(file.name + " is in " + folder.title + ".");
+      const item = placeFile(file, board().positions[folder.id], folder.id, mode);
+      finish();
+      onFiled?.(item);
+      reveal?.(item.id);
+      announce(
+        (item.name || item.title) +
+          (mode === "copy" ? " copied to " : " moved to ") +
+          folder.title +
+          ".",
+      );
     };
     for (const { folder, path } of choices) {
       const row = button("", () => send(folder), "button bf-destination");
@@ -248,7 +365,7 @@ export function createBoardFileSpace({
     }
     if (!choices.length) list.append(el("p", "", "Create a folder for this file."));
     list.append(button("New folder", () => folderForm(openFolderPosition(), null, send)));
-    openDialog("Send to folder", list);
+    openDialog(mode === "copy" ? "Copy to folder" : "Move to folder", list);
   }
   function open(item) {
     if (isFolder(item)) {
@@ -257,7 +374,29 @@ export function createBoardFileSpace({
     }
     if (!isFile(item)) return;
     const actions = el("div", "bf-actions");
-    actions.append(button("Send to folder", () => sendToFolder(item)));
+    actions.append(
+      button("Move to folder", () => sendToFolder(item, "move")),
+      button("Copy to folder", () => sendToFolder(item, "copy")),
+    );
+    const role = fileRolePanel(item, {
+      change(artifact) {
+        updateItem(board(), item.id, { artifact });
+        finish();
+        open(item);
+      },
+      convert(artifact) {
+        const origin = board().positions[item.id];
+        const copy = fileItem(
+          { artifact, name: artifact.value.filename },
+          { x: origin.x, y: origin.y + origin.height + 16 },
+          item.parentId,
+        );
+        closeDialog();
+        finish();
+        reveal?.(copy.id);
+        announce(copy.name + " added.");
+      },
+    });
     const feedback = el("p", "bf-feedback");
     feedback.setAttribute("role", "status");
     actions.append(
@@ -270,35 +409,56 @@ export function createBoardFileSpace({
       }),
     );
     if (sendToFlow) actions.append(button("Send to flow", () => sendToFlow(item)));
-    const preview = isRaster(item.artifact)
-      ? imagePreview(item.artifact, item.name)
-      : previewMachineFile(item.artifact);
-    openDialog(item.name, preview, actions, feedback);
+    const preview = previewMachineFile(item.artifact);
+    openDialog(item.name, ...[role, preview, actions, feedback].filter(Boolean));
   }
-  function drop(event, point, parentId) {
+  async function drop(event, point, parentId) {
     const transfer = event.dataTransfer;
-    if (![...transfer.types].some((type) => type === "Files" || type === boardFileDragType))
+    if (
+      ![...transfer.types].some((type) =>
+        ["Files", boardFileDragType, boardFolderDragType].includes(type),
+      )
+    )
       return false;
     event.preventDefault();
     event.stopPropagation();
-    const target = parentId || folderAt(board(), point)?.id || null;
-    const external = Array.from(transfer.files);
-    if (external.length) {
-      importFiles(external, point, target);
+    const world = board();
+    const draggedFolder = itemById(transfer.getData(boardFolderDragType));
+    const hit = parentId || folderAt(world, point, draggedFolder?.id)?.id || null;
+    if (draggedFolder) {
+      if (hit && folderTrail(world, itemById(hit)).includes(draggedFolder)) return true;
+      const to =
+        grabOffset?.key === draggedFolder.id
+          ? { x: point.x - grabOffset.x, y: point.y - grabOffset.y }
+          : point;
+      updateItem(world, draggedFolder.id, {
+        parentId: hit,
+        title: siblingName(draggedFolder.title, hit, draggedFolder.id),
+      });
+      place(world, draggedFolder.id, snapFilePoint(to));
+      finish();
       return true;
     }
-    const key = transfer.getData(boardFileDragType),
-      dragged = itemById(transfer.getData(tileType));
+    if (transfer.types.includes("Files")) {
+      const entries = await readDropEntries(transfer);
+      await importEntries(entries, point, hit, world);
+      return true;
+    }
+    const key = transfer.getData(boardFileDragType);
+    const dragged = itemById(transfer.getData(tileDragType));
     const file = (isFile(dragged) && dragged) || boardFiles(study).find((item) => item.key === key);
     if (!file) {
       announce("Choose one file to place on the board.");
       return true;
     }
-    const position =
+    const to =
       dragged && grabOffset?.key === dragged.id
         ? { x: point.x - grabOffset.x, y: point.y - grabOffset.y }
         : point;
-    placeFile(file, position, target);
+    const mode = dragged && !event.ctrlKey && !event.altKey ? "move" : "copy";
+    const item = placeFile(file, to, hit, mode);
+    finish();
+    announce((item.name || item.title) + (mode === "move" ? " moved." : " copied."));
     return true;
   }
   function move(item, position, final) {
@@ -341,7 +501,7 @@ export function createBoardFileSpace({
           y: ((event.clientY - bounds.top) * fileSize.height) / bounds.height,
         };
         event.dataTransfer.setData(boardFileDragType, fileKey(item.artifact));
-        event.dataTransfer.setData(tileType, item.id);
+        event.dataTransfer.setData(tileDragType, item.id);
         event.dataTransfer.effectAllowed = "copyMove";
         event.stopPropagation();
       });
@@ -350,15 +510,18 @@ export function createBoardFileSpace({
       });
       const thumb = el("span", "bf-paper");
       const media = item.artifact.value;
-      const extension = fileExtension(item.name);
+
       if (media.poster) {
         const image = el("img", "bf-poster");
         image.draggable = false;
         image.alt = "";
         image.src = media.poster;
         thumb.append(image);
-      } else if (isRaster(item.artifact)) {
-        thumb.append(imagePreview(item.artifact, ""));
+      } else if (isRasterFile(item.artifact)) {
+        const image = previewMachineFile(item.artifact);
+        image.draggable = false;
+        image.alt = "";
+        thumb.append(image);
       } else {
         const ink = {
           AudioSamples: "i-audio",
@@ -370,18 +533,37 @@ export function createBoardFileSpace({
         thumb.append(icon(ink[item.artifact.type.split("#").at(-1)] || "i-text"));
       }
       const caption = el("span", "bf-caption");
-      caption.append(el("strong", "bf-name", item.name));
-      if (extension) caption.append(el("small", "bf-extension", extension + " file"));
+      const name = el("strong", "bf-name", item.name),
+        label = el("small", "bf-extension");
+      caption.append(name, label);
       tile.setAttribute("aria-label", "Open " + item.name);
       tile.title = item.name;
       tile.append(thumb, caption);
       host.append(tile);
-      mounted.set(item, { host, tile });
+      mounted.set(item, { host, tile, name, label });
     } else {
       const frame = el("div", "bf-folder");
       const head = el("div", "bf-head");
       const title = el("strong", "bf-title", item.title);
-      title.dataset.boardOpen = "";
+      title.draggable = true;
+      title.tabIndex = -1;
+      title.dataset.boardControl = "";
+      title.title = "Drag this folder onto a brick or another folder";
+      title.addEventListener("dragstart", (event) => {
+        const bounds = host.getBoundingClientRect(),
+          pos = board().positions[item.id];
+        grabOffset = {
+          key: item.id,
+          x: ((event.clientX - bounds.left) * pos.width) / bounds.width,
+          y: ((event.clientY - bounds.top) * pos.height) / bounds.height,
+        };
+        event.dataTransfer.setData(boardFolderDragType, item.id);
+        event.dataTransfer.effectAllowed = "copyMove";
+        event.stopPropagation();
+      });
+      title.addEventListener("dragend", () => {
+        grabOffset = null;
+      });
       const sub = button("", () => newFolder(board().positions[item.id], item.id), "bf-subfolder");
       sub.append(icon("i-plus"));
       head.append(icon("wb-folder"), title, sub);
@@ -396,7 +578,13 @@ export function createBoardFileSpace({
     const row = mounted.get(item);
     if (!row) return;
     row.host.dataset.parentId = item.parentId || "";
-    if (!row.frame) return;
+    if (!row.frame) {
+      row.name.textContent = item.name;
+      row.label.textContent = fileKindLabel(item.artifact, item.name);
+      row.tile.setAttribute("aria-label", "Open " + item.name);
+      row.tile.title = "Drag to move. Hold Ctrl or Option to copy.";
+      return;
+    }
     row.title.textContent = item.title;
     row.host.setAttribute("aria-label", "Folder " + item.title);
     row.sub.setAttribute("aria-label", "New subfolder in " + item.title);
@@ -423,6 +611,7 @@ export function createBoardFileSpace({
     open,
     newFolder,
     chooseFiles,
+    chooseFolder,
     importFiles,
     sendToFolder,
     drop,

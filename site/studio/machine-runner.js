@@ -10,6 +10,7 @@ const automatic = [
   "frames",
   "movement",
   "turns",
+  "caption-file",
   "questions",
 ];
 export const machineSkills = automatic.map((id) => catalog.find((skill) => skill.id === id));

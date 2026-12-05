@@ -51,7 +51,7 @@ function asImageURL(bytes, mime) {
   return "data:" + mime + ";base64," + btoa(chars);
 }
 
-async function snapshot(doc, members) {
+export async function snapshot(doc, members, byteCache) {
   // Capture the state synchronously: file reads and hashing must not mix in edits
   // made after Save. A random marker cannot collide with user-entered settings.
   const marker = crypto.randomUUID();
@@ -77,13 +77,14 @@ async function snapshot(doc, members) {
   for (const { value, kind, mime, name } of values) {
     let path = typeof value === "object" && byObject.get(value);
     if (!path) {
-      const bytes =
-        kind === "blob"
+      const cached = typeof value === "object" && byteCache?.get(value);
+      const bytes = cached?.bytes || (kind === "blob"
           ? new Uint8Array(await value.arrayBuffer())
           : kind === "float32-le"
             ? floatBytes(value)
-            : Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-      const hash = await sha256(bytes);
+            : Uint8Array.from(atob(value), (c) => c.charCodeAt(0)));
+      const hash = cached?.hash || await sha256(bytes);
+      if (!cached && typeof value === "object") byteCache?.set(value, { bytes, hash });
       path = byHash.get(hash) || "attachments/" + hash + "-" + namePart(name);
       if (!own(members, path)) members[path] = bytes;
       byHash.set(hash, path);
@@ -437,34 +438,38 @@ export async function unpackStudy(file) {
       const match = /^attachments\/([a-f0-9]{64})-/.exec(path);
       if (match && (await sha256(members[path])) !== match[1]) invalid();
     }
-    const revived = new Map();
-    return JSON.parse(decode(members["study.json"]), (_, v) => {
-      if (!v || typeof v !== "object" || !own(v, "$attachment")) return v;
-      const path = v.$attachment;
-      if (
-        typeof path !== "string" ||
-        !binaryPath.test(path) ||
-        !own(members, path) ||
-        typeof v.mediaType !== "string" ||
-        v.size !== members[path].length
-      )
-        invalid();
-      const cacheKey = JSON.stringify([path, v.kind, v.mediaType]);
-      if (revived.has(cacheKey)) return revived.get(cacheKey);
-      const bytes = members[path];
-      let value;
-      if (v.kind === "blob") value = new Blob([bytes], { type: v.mediaType });
-      else if (v.kind === "float32-le" && bytes.length % 4 === 0) {
-        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-        value = new Float32Array(bytes.length / 4);
-        for (let i = 0; i < value.length; i++) value[i] = view.getFloat32(i * 4, true);
-      } else if (v.kind === "data-url" && /^image\/(?:png|webp|jpeg)$/.test(v.mediaType))
-        value = asImageURL(bytes, v.mediaType);
-      else invalid();
-      revived.set(cacheKey, value);
-      return value;
-    });
+    return restoreSnapshot(decode(members["study.json"]), members);
   } catch {
     invalid();
   }
+}
+
+export function restoreSnapshot(json, members) {
+  const revived = new Map();
+  return JSON.parse(json, (_, v) => {
+    if (!v || typeof v !== "object" || !own(v, "$attachment")) return v;
+    const path = v.$attachment;
+    if (
+      typeof path !== "string" ||
+      !binaryPath.test(path) ||
+      !own(members, path) ||
+      typeof v.mediaType !== "string" ||
+      v.size !== members[path].length
+    )
+      invalid();
+    const cacheKey = JSON.stringify([path, v.kind, v.mediaType]);
+    if (revived.has(cacheKey)) return revived.get(cacheKey);
+    const bytes = members[path];
+    let value;
+    if (v.kind === "blob") value = new Blob([bytes], { type: v.mediaType });
+    else if (v.kind === "float32-le" && bytes.length % 4 === 0) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      value = new Float32Array(bytes.length / 4);
+      for (let i = 0; i < value.length; i++) value[i] = view.getFloat32(i * 4, true);
+    } else if (v.kind === "data-url" && /^image\/(?:png|webp|jpeg)$/.test(v.mediaType))
+      value = asImageURL(bytes, v.mediaType);
+    else invalid();
+    revived.set(cacheKey, value);
+    return value;
+  });
 }

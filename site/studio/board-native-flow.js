@@ -1,5 +1,26 @@
+import { releaseUnusedMedia } from "./board-model.js";
 import { brickGlyph, drawNativeEdges } from "./board-flows.js";
-import { boardFileDragType, boardFiles } from "./board-file-inputs.js";
+import {
+  boardFileDragType,
+  boardFolderDragType,
+  boardFiles,
+  filesInBoardFolder,
+} from "./board-file-inputs.js";
+import {
+  folderOutput,
+  outputFolderName,
+  outputChildren,
+  readDropEntries,
+  pickDirectoryFiles,
+} from "./board-directories.js";
+import { needsFileKind, askFileKind, candidateFileKinds, fileKindLabel } from "./file-kinds.js";
+import {
+  brickMethod as method,
+  canJoinBricks,
+  installedBoardBricks,
+  brickAccepts,
+  runBoardBrick,
+} from "./factory-board.js";
 import {
   downloadMachineFile,
   importMachineFile,
@@ -7,13 +28,35 @@ import {
   previewMachineFile,
 } from "./machine-files.js";
 import { machineSkills } from "./machine-runner.js";
-import { accepts, readMethod, runSkill, typeLabel } from "./engine.js";
+import { readMethod, typeLabel } from "./engine.js";
 import { releaseSource } from "./source.js";
 
-const methods = new Map(machineSkills.map((skill) => [skill.id, skill]));
 const portDragType = "application/x-brickbox-flow-port";
 const identity = (artifact) => artifact.provenance?.["@id"] || artifact.id;
-const method = (item) => methods.get(item.skillId);
+const implementations = {
+  audio: ["Web Audio", "Brickbox"],
+  transcribe: ["Whisper", "OpenAI"],
+  frames: ["FFmpeg", "the FFmpeg team"],
+  movement: ["MediaPipe", "Google"],
+  pitch: ["Praat", "Boersma & Weenink"],
+  yin: ["YIN estimator", "Brickbox"],
+  turns: ["Turn parser", "Brickbox"],
+  questions: ["Question rules", "Brickbox"],
+};
+function settingsIcon() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const shape of [
+    "M3 7h5m5 0h8M3 17h11m5 0h2",
+    "M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm6 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+  ]) {
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", shape);
+    svg.append(path);
+  }
+  return svg;
+}
 
 function element(tag, cls, text) {
   const node = document.createElement(tag);
@@ -54,7 +97,10 @@ export function createNativeFlow({
   const locked = new Map();
   const bricks = () => study.board.items.filter((item) => item.kind === "flow-brick");
   const children = (parent) => bricks().filter((item) => item.from === parent.id);
-  const fitting = (item, artifact) => accepts(method(item).inputs, artifact.type);
+  const fitting = (item, artifact, name) => brickAccepts(item, artifact, name);
+  const couldUse = (item, file) =>
+    fitting(item, file.artifact, file.name) ||
+    (needsFileKind(file.artifact) && candidateFileKinds(file.artifact, method(item).inputs));
   function canLink(parent, child) {
     if (!parent || !child || parent.kind !== "flow-brick" || child.kind !== "flow-brick")
       return false;
@@ -66,7 +112,7 @@ export function createNativeFlow({
       locked.has(child.id)
     )
       return false;
-    if (!accepts(method(child).inputs, method(parent).output)) return false;
+    if (!canJoinBricks(parent, child)) return false;
     const seen = new Set([child.id]);
     for (let cursor = parent; cursor; cursor = all.get(cursor.from)) {
       if (seen.has(cursor.id)) return false;
@@ -126,7 +172,9 @@ export function createNativeFlow({
     if (
       after &&
       addNext &&
-      machineSkills.some((skill) => accepts(skill.inputs, method(item).output))
+      [...machineSkills, ...installedBoardBricks()].some((skill) =>
+        canJoinBricks(item, { skillId: skill.id }),
+      )
     ) {
       list.append(
         button("Add next brick", () => {
@@ -191,13 +239,23 @@ export function createNativeFlow({
   function choose(item, candidates = files()) {
     if (locked.has(item.id)) return announce("This flow is already working.");
     const list = element("div", "nf-choices");
-    for (const file of candidates.filter((f) => fitting(item, f.artifact))) {
+    for (const file of candidates.filter((f) => couldUse(item, f))) {
       list.append(
         button(file.name, () => {
           closeDialog();
           run(item, [file]);
         }),
       );
+    }
+    for (const folder of study.board.items.filter((item) => item.kind === "file-folder")) {
+      const contents = filesInBoardFolder(study, folder.id);
+      if (contents.some((file) => couldUse(item, file)))
+        list.append(
+          button("Folder · " + folder.title, () => {
+            closeDialog();
+            run(item, contents, { folder: true });
+          }),
+        );
     }
     const input = element("input");
     input.type = "file";
@@ -215,10 +273,20 @@ export function createNativeFlow({
       list,
       input,
       button("Choose from device", () => input.click()),
+      button("Choose folder from device", async () => {
+        try {
+          const chosen = await pickDirectoryFiles();
+          if (!chosen.length) return;
+          closeDialog();
+          run(item, chosen, { folder: true });
+        } catch (error) {
+          if (error.name !== "AbortError") announce(error.message);
+        }
+      }),
     );
   }
   function sendFile(file) {
-    const targets = bricks().filter((item) => !item.from && fitting(item, file.artifact));
+    const targets = bricks().filter((item) => !item.from && couldUse(item, file));
     const list = element("div", "nf-choices");
     for (const item of targets) {
       const row = button(method(item).label, () => {
@@ -233,16 +301,33 @@ export function createNativeFlow({
       list.append(element("p", "", "Add a brick that can use this file, then choose its input."));
     openDialog("Send " + file.name + " to a flow", list);
   }
-  function send(file) {
-    sendToFolder(file);
+  function send(file, leaf, move = false) {
+    const board = study.board;
+    sendToFolder(
+      file,
+      move ? "move" : "copy",
+      move && leaf
+        ? () => {
+            if (study.board === board && bricks().includes(leaf)) clearFiles(leaf, [file]);
+          }
+        : undefined,
+    );
   }
-  function preview(file) {
+  function preview(file, leaf) {
     const body = element("div", "nf-preview");
     if (file.run?.source) body.append(element("p", "", "Made from " + file.run.source + "."));
-    body.append(previewMachineFile(file.artifact));
+    const folder = folderOutput(file.artifact);
+    if (folder) {
+      const contents = element("div", "nf-choices");
+      for (const child of outputChildren(file)) contents.append(fileRow(child));
+      if (!contents.childElementCount) contents.append(element("p", "", "This folder is empty."));
+      body.append(contents);
+    } else body.append(previewMachineFile(file.artifact));
     const actions = element("div", "nf-preview-actions");
-    actions.append(button("Send to folder", () => send(file)));
-    for (const item of bricks().filter((item) => !item.from && fitting(item, file.artifact))) {
+    actions.append(button("Copy to folder", () => send(file)));
+    if (leaf && !locked.has(leaf.id))
+      actions.append(button("Move to folder", () => send(file, leaf, true)));
+    for (const item of bricks().filter((item) => !item.from && couldUse(item, file))) {
       const b = button("Use in " + method(item).label, () => {
         closeDialog();
         reveal?.(item.id);
@@ -251,28 +336,42 @@ export function createNativeFlow({
       b.disabled = locked.has(item.id);
       actions.append(b);
     }
-    actions.append(
-      button("Download file", async () => {
-        try {
-          await downloadMachineFile(file.artifact, file.name);
-        } catch (error) {
-          body.append(element("p", "nf-error", error.message));
-        }
-      }),
-    );
-    openDialog(file.name, body, actions);
+    if (!folder)
+      actions.append(
+        button("Download file", async () => {
+          try {
+            await downloadMachineFile(file.artifact, file.name);
+          } catch (error) {
+            body.append(element("p", "nf-error", error.message));
+          }
+        }),
+      );
+    if (leaf) actions.append(button("Remove from tray", () => confirmClear(leaf, [file])));
+    openDialog(folder ? outputFolderName(file) : file.name, body, actions);
   }
-  function fileRow(file) {
+  function fileRow(file, leaf) {
+    const folder = folderOutput(file.artifact);
+    const name = folder ? outputFolderName(file) : file.name;
     const row = element("div", "nf-file-row");
-    const open = button("", () => preview(file), "nf-file");
-    open.title = "Open " + file.name;
+    const open = button("", () => preview(file, leaf), "nf-file");
+    open.title = "Open " + name;
     open.setAttribute("aria-label", open.title);
     const filename = element("span", "");
-    for (const part of file.name.split(/(?<=[._-])/)) {
+    for (const part of name.split(/(?<=[._-])/)) {
       if (filename.hasChildNodes()) filename.append(document.createElement("wbr"));
       filename.append(part);
     }
-    open.append(brickGlyph("text"), filename);
+    const caption = element("span", "nf-file-caption");
+    caption.append(
+      filename,
+      " ",
+      element(
+        "small",
+        "",
+        folder ? outputChildren(file).length + " files" : fileKindLabel(file.artifact, file.name),
+      ),
+    );
+    open.append(brickGlyph(folder ? "folder" : "text"), caption);
     open.draggable = true;
     open.dataset.fileId = identity(file.artifact);
     open.ondragstart = (event) => {
@@ -280,8 +379,8 @@ export function createNativeFlow({
       event.dataTransfer.setData(boardFileDragType, identity(file.artifact));
       event.dataTransfer.effectAllowed = "copy";
     };
-    const fileAway = button("Send to folder", () => send(file), "nf-send-folder");
-    fileAway.title = "Send " + file.name + " to folder";
+    const fileAway = button("Copy to folder", () => send(file), "nf-send-folder");
+    fileAway.title = "Copy " + file.name + " to folder";
     row.append(open, fileAway);
     return row;
   }
@@ -293,11 +392,103 @@ export function createNativeFlow({
     for (let cursor = leaf; cursor; cursor = byId.get(cursor.from)) {
       for (const file of cursor.outputs) found.set(identity(file.artifact), file);
     }
-    return [...found.values()].sort((a, b) => {
-      const completed = (file) =>
-        file.artifact.provenance?.["prov:wasGeneratedBy"]?.["prov:endedAtTime"] || "";
-      return completed(a).localeCompare(completed(b));
-    });
+    return [...found.values()]
+      .filter((file) => !leaf.hiddenOutputIds?.includes(identity(file.artifact)))
+      .sort((a, b) => {
+        const completed = (file) =>
+          file.artifact.provenance?.["prov:wasGeneratedBy"]?.["prov:endedAtTime"] || "";
+        return completed(a).localeCompare(completed(b));
+      });
+  }
+  // Shared early outputs remain in sibling trays until the last tray clears them.
+  function clearFiles(leaf, files) {
+    const ids = new Set(files.map((file) => identity(file.artifact)));
+    const shared = new Set();
+    for (const other of bricks().filter((item) => item !== leaf && !children(item).length)) {
+      for (const output of pathOutputs(other)) shared.add(identity(output.artifact));
+    }
+    const hidden = new Set(leaf.hiddenOutputIds);
+    const removed = new Set();
+    for (const id of ids) {
+      if (shared.has(id)) hidden.add(id);
+      else removed.add(id);
+    }
+    leaf.hiddenOutputIds = [...hidden];
+    for (const brick of bricks()) {
+      brick.outputs = brick.outputs.filter((output) => !removed.has(identity(output.artifact)));
+      if (brick.hiddenOutputIds)
+        brick.hiddenOutputIds = brick.hiddenOutputIds.filter((id) => !removed.has(id));
+    }
+    releaseUnusedMedia(study.board, files.map(file => file.artifact.value.url).filter(url => url?.startsWith("blob:")));
+    change();
+  }
+  function confirmClear(leaf, files) {
+    if (!files.length || locked.has(leaf.id)) return;
+    const board = study.board;
+    const ids = new Set(files.map((file) => identity(file.artifact)));
+    const single = ids.size === 1;
+    const confirm = button(
+      single ? "Remove file" : "Empty tray",
+      () => {
+        if (study.board !== board || !bricks().includes(leaf) || locked.has(leaf.id)) {
+          closeDialog();
+          return;
+        }
+        clearFiles(leaf, files);
+        closeDialog();
+        announce(single ? "File removed from this tray." : "Tray emptied.");
+      },
+      "button",
+    );
+    openDialog(
+      single ? "Remove this file from the tray?" : "Empty this tray?",
+      element("p", "", "Any copies on the board or in your folders stay there."),
+      confirm,
+      button("Cancel", closeDialog),
+    );
+  }
+  function settings(item) {
+    if (locked.has(item.id)) return;
+    const form = element("form", "nf-settings-form");
+    const label = element("label", "", "Output name");
+    const stem = element("input");
+    stem.type = "text";
+    stem.maxLength = 80;
+    stem.placeholder = "Use the source filename";
+    stem.value = item.fileStem || "";
+    label.append(stem);
+    form.append(label);
+    let count;
+    if (item.skillId === "frames") {
+      const frameLabel = element("label", "", "Number of pictures");
+      count = element("input");
+      count.type = "number";
+      count.required = true;
+      count.min = 1;
+      count.max = 12;
+      count.value = item.frameCount ?? 3;
+      frameLabel.append(count);
+      form.append(frameLabel);
+    }
+    const save = element("button", "button primary", "Save settings");
+    save.type = "submit";
+    form.append(save);
+    stem.oninput = () => stem.setCustomValidity("");
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const value = stem.value.trim();
+      if (/[<>:"/\\|?*\x00-\x1f]/.test(value) || /^\.+$/.test(value)) {
+        stem.setCustomValidity("Use a filename without slashes or other reserved characters.");
+        stem.reportValidity();
+        return;
+      }
+      item.fileStem = value;
+      if (count) item.frameCount = Number(count.value);
+      closeDialog();
+      change();
+      announce("Brick settings saved.");
+    };
+    openDialog(method(item).label + " settings", form);
   }
   function refresh(item) {
     const card = cards.get(item.id);
@@ -311,7 +502,10 @@ export function createNativeFlow({
     card.tray.dataset.terminal = String(leaf);
     const outputs = leaf ? pathOutputs(item) : [];
     card.empty.hidden = Boolean(outputs.length);
+    card.clear.hidden = !outputs.length;
+    card.clear.disabled = locked.has(item.id);
     card.stop.hidden = !locked.has(item.id);
+    card.settings.hidden = locked.has(item.id);
     for (const port of card.ports) port.disabled = locked.has(item.id);
     const alive = new Set(outputs.map((f) => identity(f.artifact)));
     for (const [key, row] of card.rows)
@@ -323,7 +517,7 @@ export function createNativeFlow({
     for (const file of outputs) {
       const key = identity(file.artifact);
       if (!card.rows.has(key)) {
-        const row = fileRow(file);
+        const row = fileRow(file, item);
         card.rows.set(key, row);
         card.files.prepend(row);
       }
@@ -333,10 +527,20 @@ export function createNativeFlow({
     const card = cards.get(item.id);
     if (!card) return;
     card.body.dataset.state = state;
-    card.body.style.setProperty("--progress", Math.round(100 * (fraction || 0)) + "%");
-    card.status.textContent = text || "";
+    const percent = Number.isFinite(fraction)
+      ? Math.round(100 * Math.max(0, Math.min(1, fraction)))
+      : null;
+    card.body.style.setProperty("--progress", (percent ?? 0) + "%");
+    card.body.dataset.measured = String(percent !== null);
+    card.status.textContent =
+      state === "working"
+        ? percent !== null
+          ? "Working · " + percent + "%"
+          : "Working…"
+        : text || "";
+    card.status.title = text || "";
   }
-  async function run(start, inputs) {
+  async function run(start, inputs, { folder = false } = {}) {
     if (locked.has(start.id)) return announce("This flow is already working.");
     const board = study.board;
     const graph = new Map();
@@ -351,7 +555,8 @@ export function createNativeFlow({
       return announce("Wait for this flow to finish.");
     const controller = new AbortController();
     const signal = controller.signal;
-    let made = 0;
+    let made = 0,
+      skipped = 0;
     const errors = [];
     for (const { item } of graph.values()) {
       locked.set(item.id, controller);
@@ -366,9 +571,9 @@ export function createNativeFlow({
         board.items.includes(item)
       );
     }
-    async function execute(item, input, source, lineage) {
+    async function execute(item, input, source, lineage, filename) {
       if (!isCurrent(item)) return;
-      if (!fitting(item, input))
+      if (!fitting(item, input, filename))
         throw Error(
           method(item).label +
             " needs " +
@@ -377,8 +582,11 @@ export function createNativeFlow({
         );
       const { save, next } = graph.get(item.id);
       setStatus(item, "working", "Working…", 0);
+      let artifact;
       try {
-        const artifact = await runSkill(item.skillId, input, {
+        artifact = await runBoardBrick(item, input, {
+          filename,
+          options: item.skillId === "frames" ? { frameCount: item.frameCount ?? 3 } : {},
           signal,
           onProgress(fraction, message) {
             if (isCurrent(item)) setStatus(item, "working", message || "Working…", fraction);
@@ -386,10 +594,15 @@ export function createNativeFlow({
         });
         if (!isCurrent(item)) return;
         const path = [...lineage, artifact.provenance];
+        const suggested = machineFilename(artifact, source.name);
+        const suffix = suggested.match(/\.[^.]+$/)?.[0] || "";
+        const outputName = item.fileStem
+          ? item.fileStem + (folderOutput(artifact) ? "" : suffix)
+          : suggested;
         if (save) {
           item.outputs.push({
             name: uniqueName(
-              machineFilename(artifact, source.name),
+              outputName,
               bricks().flatMap((brick) => brick.outputs),
             ),
             artifact,
@@ -406,7 +619,7 @@ export function createNativeFlow({
         setStatus(item, "done", "Done");
         for (const child of next) {
           try {
-            await execute(child, artifact, source, path);
+            await execute(child, artifact, source, path, outputName);
           } catch (error) {
             if (!signal.aborted) errors.push(error.message);
           }
@@ -414,6 +627,9 @@ export function createNativeFlow({
       } catch (error) {
         if (!signal.aborted) setStatus(item, "error", "Check file");
         throw error;
+      } finally {
+        const url = artifact?.value.url;
+        if (url?.startsWith("blob:")) releaseUnusedMedia(board, [url]);
       }
     }
     try {
@@ -421,10 +637,39 @@ export function createNativeFlow({
         if (!isCurrent(start)) break;
         let temp;
         try {
-          const source = given.artifact
+          let source = given.artifact
             ? given
             : { name: given.name, artifact: (temp = await importMachineFile(given)) };
-          await execute(start, source.artifact, source, []);
+          if (
+            !fitting(start, source.artifact, source.name) &&
+            needsFileKind(source.artifact) &&
+            couldUse(start, source)
+          ) {
+            const original = source.artifact;
+            const typed = await askFileKind(source, {
+              openDialog,
+              closeDialog,
+              signal,
+              accepts: (artifact) => fitting(start, artifact, source.name),
+            });
+            if (!typed) {
+              skipped++;
+              continue;
+            }
+            if (!isCurrent(start)) break;
+            for (const tile of board.items.filter(
+              (tile) =>
+                tile.kind === "board-file" && identity(tile.artifact) === identity(original),
+            ))
+              tile.artifact = typed;
+            study.touch();
+            source = { ...source, artifact: typed };
+          }
+          if (folder && !fitting(start, source.artifact, source.name)) {
+            skipped++;
+            continue;
+          }
+          await execute(start, source.artifact, source, [], source.name);
         } catch (error) {
           if (!signal.aborted) errors.push(error.message);
         } finally {
@@ -449,11 +694,18 @@ export function createNativeFlow({
       openDialog("Couldn’t finish this flow", element("p", "", message));
     } else
       announce(
-        signal.aborted ? "Stopped." : made + (made === 1 ? " file ready." : " files ready."),
+        signal.aborted
+          ? "Stopped."
+          : made +
+              (made === 1 ? " file ready." : " files ready.") +
+              (skipped ? " Skipped " + skipped + (skipped === 1 ? " file." : " files.") : ""),
       );
   }
   function bindInputDrop(control, item) {
-    const eligible = (dt) => dt.types.includes(boardFileDragType) || dt.types.includes("Files");
+    const eligible = (dt) =>
+      dt.types.includes(boardFileDragType) ||
+      dt.types.includes(boardFolderDragType) ||
+      dt.types.includes("Files");
     control.ondragover = (event) => {
       if (!eligible(event.dataTransfer)) return;
       event.stopPropagation();
@@ -464,14 +716,28 @@ export function createNativeFlow({
     control.ondragleave = (event) => {
       if (!control.contains(event.relatedTarget)) control.classList.remove("nf-over");
     };
-    control.ondrop = (event) => {
+    control.ondrop = async (event) => {
       control.classList.remove("nf-over");
       if (!eligible(event.dataTransfer)) return;
       event.stopPropagation();
       event.preventDefault();
       const key = event.dataTransfer.getData(boardFileDragType);
+      const folderId = event.dataTransfer.getData(boardFolderDragType);
+      if (folderId) {
+        run(item, filesInBoardFolder(study, folderId), { folder: true });
+        return;
+      }
       if (!key) {
-        run(item, Array.from(event.dataTransfer.files));
+        try {
+          const entries = await readDropEntries(event.dataTransfer);
+          await run(
+            item,
+            entries.filter((entry) => entry.file).map((entry) => entry.file),
+            { folder: entries.some((entry) => entry.parts.length > 1 || !entry.file) },
+          );
+        } catch (error) {
+          announce(error.message);
+        }
         return;
       }
       let keys = [key];
@@ -486,7 +752,13 @@ export function createNativeFlow({
         announce("This file is no longer on the board.");
         return;
       }
-      if (found.length === 1) run(item, found);
+      if (
+        found.length === 1 &&
+        folderOutput(found[0].artifact) &&
+        !fitting(item, found[0].artifact, found[0].name)
+      )
+        run(item, outputChildren(found[0]), { folder: true });
+      else if (found.length === 1) run(item, found);
       else choose(item, found);
     };
   }
@@ -497,40 +769,61 @@ export function createNativeFlow({
     const details = element("details");
     details.append(element("summary", "", "How this brick works"));
     body.append(details);
-    readMethod(skill.id)
-      .then((result) => {
-        for (const claim of result.claims) {
-          const p = element("p", "", claim.text);
-          if (claim.href) {
-            const a = element("a", "", " Source");
-            a.href = claim.href;
-            p.append(a);
+    if (item.factory) {
+      details.append(element("pre", "nf-method", item.factory.markdown || skill.description));
+    } else
+      readMethod(skill.id)
+        .then((result) => {
+          for (const claim of result.claims) {
+            const p = element("p", "", claim.text);
+            if (claim.href) {
+              const a = element("a", "", " Source");
+              a.href = claim.href;
+              p.append(a);
+            }
+            details.append(p);
           }
-          details.append(p);
-        }
-      })
-      .catch((error) => details.append(element("p", "", error.message)));
+        })
+        .catch((error) => details.append(element("p", "", error.message)));
     for (const file of item.outputs) body.append(button(file.name, () => preview(file)));
     openDialog(skill.label, body);
   }
   function mount(host, item) {
     remove(item.id);
-    const inlet = button("Drop or choose a file", () => choose(item), "nf-inlet");
-    inlet.prepend(brickGlyph("text"));
+    const inlet = button("", () => choose(item), "nf-inlet");
+    inlet.setAttribute("aria-label", "Drop or choose files or a folder");
+    inlet.append(
+      brickGlyph("text"),
+      element("span", "", "Drop files or folders"),
+      element("small", "", "Choose files"),
+    );
     const body = element("div", "nf-face");
     body.dataset.boardOpen = "";
     body.dataset.family = method(item).family;
     body.dataset.skill = item.skillId;
-    body.append(
-      brickGlyph(item.skillId),
-      element("strong", "nf-title", method(item).label),
-      element("span", "nf-tool", method(item).tool),
+    const header = element("div", "nf-attribution");
+    const [tool, author] =
+      implementations[item.skillId] ||
+      (item.factory ? ["", method(item).author] : [method(item).tool, ""]);
+    header.append(
+      brickGlyph(item.factory ? "build" : item.skillId),
+      element(
+        "span",
+        "nf-tool",
+        tool ? tool + (author ? " by " + author : "") : author ? "By " + author : "Custom brick",
+      ),
     );
+    const title = element("strong", "nf-title", method(item).label);
     const status = element("span", "nf-status");
     status.setAttribute("role", "status");
-    body.append(status);
+    const meter = element("span", "nf-meter");
+    meter.setAttribute("aria-hidden", "true");
+    const configure = button("", () => settings(item), "nf-config");
+    configure.title = method(item).label + " settings";
+    configure.setAttribute("aria-label", configure.title);
+    configure.append(settingsIcon());
     const stop = button("Stop", () => locked.get(item.id)?.abort(), "nf-stop");
-    body.append(stop);
+    body.append(meter, header, title, status, configure, stop);
     const keepLabel = element("label", "nf-keep");
     keepLabel.dataset.boardControl = "";
     const keep = element("input");
@@ -539,14 +832,17 @@ export function createNativeFlow({
       item.keep = keep.checked;
       change();
     };
-    keepLabel.append(keep, item.skillId === "audio" ? "Keep audio file" : "Keep this file");
+    keepLabel.append(keep, item.skillId === "audio" ? "Also output audio" : "Also add to tray");
     const tray = element("section", "nf-tray");
     tray.setAttribute("aria-label", "Output tray");
     const trayHeading = element("strong", "nf-tray-heading", "Output tray");
     const empty = element("p", "nf-empty", "Finished files land here.");
     const list = element("div", "nf-files");
     list.dataset.boardControl = "";
-    tray.append(trayHeading, empty, list);
+    const trayBar = element("div", "nf-tray-bar");
+    const clear = button("Empty tray", () => confirmClear(item, pathOutputs(item)), "nf-clear");
+    trayBar.append(trayHeading, clear);
+    tray.append(trayBar, empty, list);
     const ports = [port(item, "in"), port(item, "out")];
     host.append(inlet, body, ...ports, keepLabel, tray);
     host.dataset.skill = item.skillId;
@@ -563,6 +859,8 @@ export function createNativeFlow({
       empty,
       files: list,
       trayHeading,
+      clear,
+      settings: configure,
       rows: new Map(),
     };
     cards.set(item.id, card);

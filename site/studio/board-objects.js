@@ -1,4 +1,4 @@
-import { catalog } from "./engine.js";
+import { brickMethod } from "./factory-board.js";
 import { addItem, imageItem, place, removeItem, updateItem } from "./board-model.js";
 
 const kinds = {
@@ -93,7 +93,7 @@ function localPhoto(blob, alt) {
 }
 
 export function boardObjectLabel(item) {
-  if (item.kind === "flow-brick") return catalog.find(skill => skill.id === item.skillId)?.label || "Brick";
+  if (item.kind === "flow-brick") return brickMethod(item)?.label || "Brick";
   if (item.kind === "board-file") return item.name;
   if (item.kind === "utility") return item.title || tools[item.utility]?.name || kinds.utility;
   if (item.kind === "image") return item.title || item.text || item.name || kinds.image;

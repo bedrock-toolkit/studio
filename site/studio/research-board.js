@@ -1,12 +1,16 @@
+import { projectMenu } from "./project-menu.js";
+import { getFactoryBrick, isInstalledBrick, loadFactoryShelf } from "./factory-board.js";
 import { catalog, typeLabel } from "./engine.js";
 import { resizeHandle } from "./board-resize.js";
 import { createBoardMenu } from "./board-menu.js";
+import { createBoardText, isBoardText } from "./board-text.js";
 import { createBoardAuthoring } from "./board-authoring.js";
 import { createNativeFlow } from "./board-native-flow.js";
 import { createBoardFileSpace } from "./board-file-space.js";
-import { boardFileDragType } from "./board-file-inputs.js";
+import { boardFileDragType, boardFolderDragType, tileDragType } from "./board-file-inputs.js";
 import { addReviewBrick } from "./board-review-intake.js";
-import { machineSkills } from "./machine-runner.js";
+import { machineSkills, starterMachines } from "./machine-runner.js";
+import { assignFrame, fitFrames, frameAt, isBrick, owningFrame, updateFrameMembers } from "./board-frames.js";
 import { snapPoint } from "./board-grid.js";
 import { createBoardCamera } from "./board-camera.js";
 import {
@@ -17,7 +21,7 @@ import {
   renderFlowFace,
   updateFilePile,
 } from "./board-flows.js";
-import { addItem, place, removeItem, setCamera } from "./board-model.js";
+import { addFrameFlow, addItem, place, removeItem, setCamera } from "./board-model.js";
 import { migrateWorkbenchSections } from "./board-migration.js";
 import {
   boardObjectLabel,
@@ -126,7 +130,7 @@ export function createResearchBoard(api) {
     closeDialog,
     announce: message,
     refresh,
-    sendToFolder: (output) => files.sendToFolder(output),
+    sendToFolder: (...args) => files.sendToFolder(...args),
     reveal: selectVisible,
     addNext: (item) => library.open(shelfButton, { after: item }),
   });
@@ -369,11 +373,11 @@ export function createResearchBoard(api) {
     if (e.kind === "section" && !groupMove) {
       const members = [...entries.values()].filter(
         (n) =>
-          n.key !== key &&
+          n.key !== key && (isBrick(n) ? e.item.members?.includes(n.key) :
           n.x >= e.x - 1 &&
           n.y >= e.y - 1 &&
           n.x + n.width <= e.x + e.width + 1 &&
-          n.y + n.height <= e.y + e.height + 1,
+          n.y + n.height <= e.y + e.height + 1),
       );
       groupMove = {
         key,
@@ -397,6 +401,13 @@ export function createResearchBoard(api) {
       for (const m of groupMove.members)
         reposition(m.key, m.x + to.x - groupMove.from.x, m.y + to.y - groupMove.from.y);
     reposition(key, to.x, to.y);
+    if (isBrick(e)) {
+      if (final) {
+        const target = frameAt(entries, e);
+        if (target) assignFrame(entries, key, target);
+      }
+      fitVisibleFrames();
+    }
     drawEdges();
     if (final) {
       groupMove = null;
@@ -417,7 +428,9 @@ export function createResearchBoard(api) {
       }
     },
   });
+  const boardText = createBoardText({ study, select, refresh });
   const authoring = createBoardAuthoring({
+    boardText,
     study,
     viewport,
     world,
@@ -428,6 +441,15 @@ export function createResearchBoard(api) {
     sync,
     announce: message,
   });
+  function fitVisibleFrames() {
+    fitFrames(board, entries, footprint, entry => {
+      const row = rendered.get(entry.key);
+      if (row) Object.assign(row.wrapper.style, {
+        left: entry.x + "px", top: entry.y + "px",
+        width: entry.width + "px", height: entry.height + "px",
+      });
+    });
+  }
   function canvasBounds() {
     return bounds([...entries.values()].map(footprint));
   }
@@ -475,8 +497,9 @@ export function createResearchBoard(api) {
       files.mount(wrapper, entry.item);
       return { wrapper };
     }
-    const face = el("button", null, "board-face");
-    face.type = "button";
+    const plainText = isBoardText(entry.kind);
+    const face = el(plainText ? "div" : "button", null, "board-face");
+    if (!plainText) face.type = "button";
     face.tabIndex = -1;
     // Pointer gestures select and move. Native screen-reader activation opens immediately.
     face.addEventListener("click", (event) => {
@@ -505,6 +528,7 @@ export function createResearchBoard(api) {
       );
     }
     const record = { wrapper, face, signature: null, cleanup: null };
+    if (plainText) record.refreshText = boardText.mount(wrapper, face, entry.item);
     if (entry.interview) wrapper.dataset.interview = entry.interview.id;
     if (entry.node) {
       wrapper.dataset.skill = entry.node.skillId;
@@ -579,7 +603,11 @@ export function createResearchBoard(api) {
         ...board.positions[item.id],
       });
     }
+    // Restored member lists are authoritative, including a deliberately empty list.
+    const previousKeys = replaced ? new Set(next.keys()) : new Set(entries.keys());
     entries = next;
+    $("board-empty").hidden = entries.size > 0;
+    updateFrameMembers(entries, previousKeys);
     for (const [key, row] of rendered)
       if (!next.has(key)) {
         row.cleanup?.();
@@ -602,6 +630,12 @@ export function createResearchBoard(api) {
         width: width + "px",
         height: height + "px",
       });
+      if (entry.kind === "section") row.wrapper.querySelector(".canvas-resize").hidden = !!item.members?.length;
+      if (row.refreshText) {
+        row.refreshText();
+        row.wrapper.setAttribute("aria-label", entryLabel(entry));
+        continue;
+      }
       if (entry.kind === "flow-brick" || isFileItem(item)) {
         row.wrapper.setAttribute("aria-label", entryLabel(entry));
         if (entry.kind === "flow-brick") flow.refresh(item);
@@ -655,6 +689,7 @@ export function createResearchBoard(api) {
       if (entry.key === selected) row.wrapper.dataset.selected = "true";
       else delete row.wrapper.dataset.selected;
     }
+    fitVisibleFrames();
     drawEdges();
     updateActions();
     $("board-name").textContent = study.title;
@@ -668,13 +703,29 @@ export function createResearchBoard(api) {
         sync();
       });
   }
-  function addMethod(id, { interview, from, target, after, at, drop = false } = {}) {
+  async function addMethod(id, { interview, from, target, after, at, drop = false } = {}) {
     if (busy()) {
       message("Finish or stop the current run first.");
       return;
     }
     const context = target || (!drop && current());
-    if (looseSkills.has(id) && !interview && !target?.node && !from) {
+    if (id.startsWith("template/")) {
+      const recipe = starterMachines.find(recipe => recipe.id === id.slice(9));
+      if (!recipe) return;
+      const size = {width: 720 + (recipe.steps.length - 1) * 288, height: 320};
+      const position = nextSpace({ ...size, ...(at || center(size)) }, [...entries.values()].map(footprint));
+      const {frame, bricks} = addFrameFlow(board, {name: recipe.name, steps: recipe.steps}, position);
+      frame.members = bricks.map(brick => brick.id);
+      study.touch();
+      sync();
+      select(frame.id);
+      if (viewport.clientWidth >= 650) camera.fit(entries.get(frame.id), {padding: 80});
+      else selectVisible(bricks[0].id);
+      message(recipe.name + " added.");
+      return;
+    }
+    const custom = isInstalledBrick(id);
+    if ((custom || looseSkills.has(id)) && !interview && !target?.node && !from) {
       const parent = target?.kind === "flow-brick" ? target : after && entries.get(after.id);
       const frame = context?.kind === "section" ? context : null;
       const size = defaultObjectSize("flow-brick");
@@ -687,11 +738,22 @@ export function createResearchBoard(api) {
       const margins = { left: parent ? 22 : 184, right: 232, top: 8, bottom: 8 };
       const position =
         !parent && at ? at : nextSpace({ ...size, ...anchor }, occupied(parent?.key), margins);
+      const destination = board;
+      let factory;
+      if (custom) {
+        try {
+          factory = await getFactoryBrick(id);
+          if (!factory) throw Error("Open Brick Factory and install this brick again.");
+        } catch (error) { message(error.message); return; }
+        if (study.board !== destination) return;
+      }
       const item = addItem(
         board,
-        { kind: "flow-brick", skillId: id, from: null, keep: false, outputs: [] },
+        { kind: "flow-brick", skillId: id, from: null, keep: false, outputs: [], ...(factory ? {factory} : {}) },
         snapPoint({ ...size, ...position }),
       );
+      const owner = parent ? owningFrame(entries, parent.key) : frame;
+      if (owner) assignFrame(entries, item.id, owner);
       if (parent) {
         try {
           flow.connect(parent.item, item);
@@ -774,6 +836,8 @@ export function createResearchBoard(api) {
       dragSource = context;
     },
   });
+  $("empty-files").onclick = () => files.chooseFiles();
+  $("empty-template").onclick = () => library.open(shelfButton, {templates:true});
   function showLibrary(entry) {
     const from = entry?.node?.id;
     library.open(shelfButton, { interview: entry?.interview, from });
@@ -870,6 +934,10 @@ export function createResearchBoard(api) {
         },
         { label: "Remove", run: () => removeEntry(e), destructive: true, secondary: true },
       ];
+      if (owningFrame(entries, e.key)) commands.push({
+        label: "Leave frame", secondary: true,
+        run: () => { assignFrame(entries, e.key, undefined); study.touch(); sync(); },
+      });
       if (!e.item.from)
         commands.unshift({ label: "Choose a file", run: () => flow.choose(e.item) });
       return commands;
@@ -879,10 +947,12 @@ export function createResearchBoard(api) {
         e.kind === "board-file"
           ? [
               { label: "Open file", run: () => files.open(e.item) },
-              { label: "Send to folder", run: () => files.sendToFolder(e.item) },
+              { label: "Move to folder", run: () => files.sendToFolder(e.item, "move") },
+              { label: "Copy to folder", run: () => files.sendToFolder(e.item, "copy"), secondary: true },
             ]
           : [
               { label: "Add files", run: () => files.chooseFiles(e, e.key) },
+              { label: "Import folder", run: () => files.chooseFolder(e,e.key), secondary: true },
               { label: "New folder inside", run: () => files.newFolder(e, e.key) },
               { label: "Rename", run: () => files.open(e.item), secondary: true },
             ];
@@ -912,7 +982,7 @@ export function createResearchBoard(api) {
           title: "Wait for your approval before running connected bricks.",
         });
       }
-    } else if (e.kind === "utility" || ["note", "text", "title", "section"].includes(e.kind)) {
+    } else if (e.kind === "utility" || ["note", "text", "title"].includes(e.kind) || (e.kind === "section" && !e.item.members?.length)) {
       commands.push({
         label:
           e.kind === "utility"
@@ -1039,50 +1109,17 @@ export function createResearchBoard(api) {
     };
   });
   function fileMenu() {
-    const form = el("form", null, "study-form"),
-      name = el("input");
-    name.required = true;
-    name.pattern = ".*\\S.*";
-    name.title = "Enter a name with at least one visible character.";
-    name.maxLength = 120;
-    name.value = study.title;
-    const save = el("button", "Rename board", "button");
-    save.type = "submit";
-    form.append(
-      field("Board name", name),
-      save,
-      button("Study details and backups", () => {
-        closeDialog();
-        api.utility.study();
-      }),
-      button("Canvas controls", () =>
-        openDialog(
-          "Canvas controls",
+    if (!study.projects) return;
+    projectMenu(study, {
+      openDialog, closeDialog,
+      backup() { closeDialog(); api.utility.study(); },
+      controls() {
+        openDialog("Canvas controls",
           el("p", "Scroll or pinch to zoom. Drag empty space to pan."),
-          el(
-            "p",
-            "Drag a brick to move it. Click its name to open it. For more actions, right-click or press Shift+F10.",
-          ),
-          el(
-            "p",
-            "Tab to a brick, press Enter to open it or use the arrow keys to move it. Delete or Backspace removes a brick or disconnects a focused wire.",
-          ),
-        ),
-      ),
-    );
-    const guide = el("a", "Field guide", "plain");
-    guide.href = "../field-guide/";
-    form.append(guide);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      if (name.value.trim()) {
-        study.title = name.value.trim();
-        study.touch();
-        closeDialog();
-        sync();
-      }
-    };
-    openDialog("Board settings", form);
+          el("p", "Drag a brick to move it. Right-click or press Shift+F10 for more actions."),
+          el("p", "Tab to a brick. Press Enter to open it, use the arrows to move it, or press Delete to remove it."));
+      },
+    });
   }
   function setMode(hand) {
     camera.setMode(hand ? "hand" : "select");
@@ -1118,7 +1155,7 @@ export function createResearchBoard(api) {
   for (const control of document.querySelectorAll("[data-board-tool]")) {
     const kind = control.dataset.boardTool;
     control.onclick = () => tool(kind);
-    if (["image", "folder"].includes(kind)) {
+    if (kind === "folder") {
       control.draggable = true;
       control.ondragstart = (e) => e.dataTransfer.setData("application/x-brickbox-object", kind);
     }
@@ -1134,13 +1171,19 @@ export function createResearchBoard(api) {
       [
         "Files",
         boardFileDragType,
+        boardFolderDragType,
         "application/x-brickbox-method",
         "application/x-brickbox-object",
       ].includes(type),
     );
   }
   viewport.addEventListener("dragover", (e) => {
-    if (supported(e)) e.preventDefault();
+    if (supported(e)) {
+      e.preventDefault();
+      if (e.dataTransfer.types.includes(tileDragType))
+        e.dataTransfer.dropEffect = e.ctrlKey || e.altKey ? "copy" : "move";
+      else if (e.dataTransfer.types.includes(boardFolderDragType)) e.dataTransfer.dropEffect = "move";
+    }
   });
   viewport.addEventListener("drop", async (e) => {
     if (!supported(e)) return;
@@ -1233,6 +1276,15 @@ export function createResearchBoard(api) {
     start() {
       started = true;
       sync();
+      loadFactoryShelf().then(() => {
+        const url = new URL(location.href);
+        const id = url.searchParams.get("brick");
+        if (!id) return;
+        url.searchParams.delete("brick");
+        history.replaceState(null, "", url);
+        if (isInstalledBrick(id)) addMethod(id, {drop:true});
+        else message("Open Brick Factory to install this brick in this browser.");
+      }).catch(() => message("The custom brick shelf could not be opened in this browser."));
     },
   };
 }

@@ -1,19 +1,14 @@
-import { checkArtifact, namespace } from "./engine.js";
+import { hasTimedWords } from "./skills/caption-file/skill.js";
+import { namespace } from "./engine.js";
+import { readTranscriptText } from "./file-kinds.js";
 import { isRecordingFile, loadFile, supportingFile } from "./source.js";
 import { renderArtifact } from "./views.js";
 import { zipSync } from "./vendor/fflate/browser.js";
 
 const kind = (artifact) => artifact.type.slice(namespace.length);
-const jsonKinds = new Set([
-  "SpeakerTurns",
-  "QuestionNotes",
-  "PoseTrack",
-  "QuoteCollection",
-  "SpeakerAttributions",
-]);
 const suffix = {
   AudioSamples: "audio.wav",
-  VideoFrames: "frames.zip",
+  VideoFrames: "frames",
   PitchTrack: "pitch.csv",
   SpeakerTurns: "turns.json",
   QuestionNotes: "questions.json",
@@ -25,61 +20,37 @@ const typed = (artifact) =>
 
 export async function importMachineFile(file) {
   if (!file?.size) throw new Error("This file is empty. Choose another file.");
+  const ext = file.name.toLowerCase().split(".").at(-1);
   let artifact;
-  const structured = /\.(json|csv)$/i.test(file.name);
-  if (
-    !structured &&
-    (isRecordingFile(file) ||
-      /\.(vtt|txt)$/i.test(file.name) ||
-      ["text/plain", "text/vtt"].includes(file.type))
+  // Extensions determine the first reader. Text, tables and JSON deliberately
+  // keep their original bytes until the researcher identifies their contents.
+  if (ext === "vtt" || ext === "srt") {
+    const text = await file.text();
+    if (ext === "vtt" && !/^\uFEFF?WEBVTT(?:[ \t\n\r]|$)/.test(text))
+      throw Error("This transcript file is missing its WEBVTT header.");
+    artifact = readTranscriptText(text);
+    if (!artifact.value.segments?.length) throw Error("This transcript file needs timed captions.");
+    Object.assign(artifact.value, {
+      originalBlob: file,
+      name: file.name,
+      mediaType: file.type || "text/plain",
+    });
+    artifact.label = file.name;
+  } else if (
+    /^(?:mp4|webm|mov|m4v|ogv|mpeg|mpg|mp3|wav|m4a|ogg|oga|opus|aac|flac)$/.test(ext) ||
+    (!file.name.includes(".") && isRecordingFile(file))
   ) {
-    artifact = await loadFile(file);
+    // Operating systems can supply a stale text MIME type for a media file.
+    const media = /^text\//i.test(file.type)
+      ? new File([file], file.name, { lastModified: file.lastModified })
+      : file;
+    artifact = await loadFile(media);
   } else {
     artifact = supportingFile(file);
-    // A JSON result exported by a machine can return as a typed input to the next machine.
-    if (/\.json$/i.test(file.name)) {
-      let candidate;
-      try {
-        candidate = JSON.parse(await file.text());
-      } catch {
-        /* Keep other documents as files. */
-      }
-      if (typed(candidate) && jsonKinds.has(kind(candidate))) {
-        checkArtifact(candidate);
-        artifact.type = candidate.type;
-        artifact.value = { ...candidate.value, originalBlob: file, name: file.name };
-        artifact.provenance["@type"] = [candidate.type, "prov:Entity"];
-        artifact.provenance["prov:wasDerivedFrom"] = {
-          "@id": candidate.provenance["@id"] || candidate.id,
-        };
-      }
-    }
-    if (/\.csv$/i.test(file.name)) {
-      const [header, ...lines] = (await file.text()).trim().split(/\r?\n/);
-      if (header === "time_seconds,pitch_hz") {
-        const points = lines.map((line) => {
-          const values = line.split(",");
-          if (values.length !== 2 || !values[0].trim())
-            throw Error("A pitch row needs a time and a pitch value, or a blank pitch.");
-          return { time: Number(values[0]), hz: values[1].trim() ? Number(values[1]) : null };
-        });
-        artifact.type = namespace + "PitchTrack";
-        artifact.value = { points, unit: "Hz", originalBlob: file, name: file.name };
-        artifact.provenance["@type"] = [artifact.type, "prov:Entity"];
-        checkArtifact(artifact);
-      }
-    }
   }
   artifact.id = artifact.provenance["@id"];
   return artifact;
 }
-
-const timedTranscript = ({ segments }) =>
-  Array.isArray(segments) &&
-  segments.length > 0 &&
-  segments.every(
-    ({ start, end }) => Number.isFinite(start) && Math.round(end * 1000) > Math.round(start * 1000),
-  );
 
 export function machineFilename(artifact, sourceName = "") {
   const { value } = artifact;
@@ -95,7 +66,7 @@ export function machineFilename(artifact, sourceName = "") {
     .replace(/\.[^.]+$/, "");
   const extension =
     kind(artifact) === "InterviewTranscript"
-      ? timedTranscript(value)
+      ? hasTimedWords(value)
         ? "transcript.vtt"
         : "transcript.txt"
       : suffix[kind(artifact)] || "result.json";
@@ -172,7 +143,7 @@ export async function machineBlob(artifact) {
     case "AudioSamples":
       return waveBlob(value);
     case "InterviewTranscript": {
-      if (!timedTranscript(value))
+      if (!hasTimedWords(value))
         return new Blob([value.text], { type: "text/plain;charset=utf-8" });
       const cues = value.segments.map(
         ({ start, end, speaker, text }) =>
@@ -217,8 +188,48 @@ export async function downloadMachineFile(artifact, filename = machineFilename(a
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
+const rasterTypes = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+};
+function rasterMime(artifact) {
+  const blob = artifact.value.blob;
+  if (!(blob instanceof Blob)) return "";
+  const type = blob.type.toLowerCase();
+  if (Object.values(rasterTypes).includes(type)) return type;
+  if (!type || type === "application/octet-stream") {
+    const ext = artifact.value.name?.toLowerCase().split(".").at(-1);
+    if (Object.hasOwn(rasterTypes, ext)) return rasterTypes[ext];
+  }
+  return "";
+}
+export function isRasterFile(artifact) {
+  return Boolean(rasterMime(artifact));
+}
+
 export function previewMachineFile(artifact) {
   if (kind(artifact) === "SupportingFile") {
+    const mime = rasterMime(artifact);
+    if (mime) {
+      const image = document.createElement("img");
+      image.className = "bf-photo";
+      image.alt = artifact.value.name;
+      const blob = artifact.value.blob;
+      const url = URL.createObjectURL(blob.type === mime ? blob : blob.slice(0, blob.size, mime));
+      image.onload = () => URL.revokeObjectURL(url);
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        const info = document.createElement("p");
+        info.textContent = "This image couldn’t be opened. You can still download the file.";
+        image.replaceWith(info);
+      };
+      image.src = url;
+      return image;
+    }
     const info = document.createElement("p");
     info.textContent = "Download this file to open it on your device.";
     return info;

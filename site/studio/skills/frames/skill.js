@@ -9,5 +9,8 @@ export async function run(input, context = {}) {
     throw new Error("Choose a video with a known length to take still frames.");
   }
   if (blob.size > 128 * 1024 * 1024) throw new Error("Choose a video smaller than 128 MiB for this brick.");
-  return runMediaWorker(new URL("./worker.js", import.meta.url), { blob, duration }, context);
+  const count = context.options?.frameCount ?? 3;
+  if (!Number.isInteger(count) || count < 1 || count > 12)
+    throw new Error("Choose between 1 and 12 still pictures.");
+  return runMediaWorker(new URL("./worker.js", import.meta.url), { blob, duration, count }, context);
 }

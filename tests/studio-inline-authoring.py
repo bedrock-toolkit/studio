@@ -149,7 +149,7 @@ def exercise(page,url,touch):
     input_box.press("Delete")
     click_away()
     expect(panel).to_be_hidden()
-    expect(item(first_id)).to_contain_text("Sticky note")
+    expect(item(first_id).get_by_role("textbox")).to_have_attribute("placeholder", "Sticky note")
 
     # A click or touch outside keeps multiline changes without a save button.
     open_item(item(first_id))
@@ -178,7 +178,7 @@ def exercise(page,url,touch):
     open_item(item(first_id))
     panel=editor(page)
     panel.get_by_role("textbox").fill("Route choice at night")
-    expect(page.locator("#board-local-status")).to_have_text("Saved on this device")
+    expect(page.locator("#board-local-status")).to_have_text("Saved in this browser")
     page.reload()
     expect(item(first_id)).to_contain_text("Route choice at night")
     expect(item(title_id)).to_contain_text("Transfer station body")
