@@ -4,7 +4,7 @@
 
 ## What the visitor sees
 
-The problem section follows a researcher with interviews ready to analyse. Learning another tool, moving transcripts and reassessing an updated model all delay the study. Overlapping speakers give visitors a concrete way to think about transcription quality. The solution distinguishes evidence for detecting a smile from evidence for interpreting emotion. The quote example points to the working kit. Method-level evaluations, version reuse and agent access describe the broader proposal.
+The problem section follows a study across planning, recording and analysis. The landing page introduces bricks as tools people could try alone, combine and reuse. Comparing two transcripts against the same clip makes “best” specific to a recording and its language. Side-by-side transcription is a proposal. Visitors can already try two connected bricks on a written sample in the browser.
 
 The hero arranges five front-facing method bricks in a straight stack. “Interview analysis” names the whole structure beneath it. The video feeds each brick on the left and results return on the right, so the stack can show a composition without implying five sequential operations. The input and transcription brick use generic labels and icons. The board labels this as a concept animation. A fifteen-second loop shows each method filling and sending its output when ready. Transcription takes longest in this illustration. The timings are illustrative. The same paths, directions and labels remain available without motion.
 

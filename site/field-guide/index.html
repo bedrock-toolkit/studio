@@ -51,23 +51,22 @@
         <p class="eyebrow">Technical field guide</p>
         <h1>Inside a <em>research brick.</em></h1>
         <p class="section-intro">
-          A brick is a research method. It takes material you already have, applies a procedure you
-          can inspect, and returns something you can work with. A method made from several bricks is
-          itself a brick.
+          A brick is a tool for one research job. Give it something to work on, like an interview,
+          and it gives you something back. You can join bricks and use the whole set again.
         </p>
       </div>
       <div class="guide-grid">
         <nav aria-label="On this page">
           <a href="#working">One method</a><a href="#contract">Connections</a
-          ><a href="#compose">Compositions</a><a href="#starters">Starter flows</a
+          ><a href="#compose">Sets of bricks</a><a href="#starters">Starter flows</a
           ><a href="#review">Evidence</a>
         </nav>
         <div>
           <section id="working">
             <h2>Inside one brick</h2>
             <p>
-              Take <strong>Split speaker turns</strong> in the working kit. Its job is to make each
-              contribution in a transcript available for review.
+              Take <strong>Split speaker turns</strong> in the working kit. It splits a transcript so you can
+              read what each person said.
             </p>
             <figure class="specimen method-record">
               <figcaption>Split speaker turns · working example</figcaption>
@@ -75,15 +74,15 @@
                 <div>
                   <dt>Input</dt>
                   <dd>
-                    A bundled transcript with lines beginning like
+                    A sample transcript with lines beginning like
                     <code>[00:05] Participant:</code>.
                   </dd>
                 </div>
                 <div>
                   <dt>Procedure</dt>
                   <dd>
-                    Start a turn at each timestamp and speaker label. Keep continuation lines with
-                    the same speaker.
+                    Start a turn at each timestamp and speaker label. Keep the lines that follow with
+                    that speaker.
                   </dd>
                 </div>
                 <div>
@@ -94,10 +93,9 @@
                   </dd>
                 </div>
                 <div>
-                  <dt>Settings &amp; execution</dt>
+                  <dt>How it runs</dt>
                   <dd>
-                    The browser runs a fixed JavaScript rule locally. It needs no model, service or
-                    adjustable threshold.
+                    A short JavaScript rule runs in your browser. There’s nothing to set up.
                   </dd>
                 </div>
                 <div>
@@ -111,22 +109,21 @@
               </dl>
             </figure>
             <p>
-              In the proposed toolkit, a brick would carry its instructions or code alongside a
-              method record: who made it, which version you are using, what supports the method and
-              how that implementation was tested.
+              In the full toolkit, each brick would come with its code or instructions. You could
+              see who made it, which version you have, what it was tested on and what it can miss.
             </p>
             <p class="guide-links">
               <a href="../preview/">Open the working kit</a
               ><a href="https://github.com/bedrock-toolkit/studio/blob/main/site/preview/kit.js"
-                >Read the implementation</a
+                >Read the code</a
               >
             </p>
           </section>
           <section id="contract">
             <h2>Connect two bricks</h2>
             <p>
-              A connection passes the output of one method to the input of another. In the kit, the
-              quote-review step takes a turn from the splitter. When you select the participant’s
+              The second brick uses what the first one makes. In the kit, it lets you pick one
+              person’s words from the list. When you select the participant’s
               turn at <strong>00:05</strong>, its words, speaker and timestamp travel together to
               the quote card.
             </p>
@@ -146,21 +143,20 @@
               from the same bricks.
             </p>
             <p>
-              In this example, the transcription brick would turn recorded speech into text. The
-              working kit starts with a bundled transcript. Intonation analysis could add pitch measurements. A reviewer could open a timestamp to compare
-              both with a still frame, a gesture annotation and the wording of the question. Keeping
-              the methods together as one brick would let another study reuse that arrangement.
+              You could also try two tools for the same job. Give two transcription bricks the same
+              clip in the language of your study. Read their results side by side and listen to the
+              clip to check where each one got the words wrong. This comparison is planned. The kit
+              you can try today starts with a written interview.
             </p>
             <p class="guide-links">
               <a href="../#workflow">See the five methods in the stack</a>
             </p>
           </section>
           <section id="starters">
-            <h2>Start with a composition</h2>
+            <h2>Start with a set of bricks</h2>
             <p>
-              A future Brickbox interface could offer pre-arranged methods that you could open,
-              adapt and use as a single brick. One possible starting point is a
-              <strong>grounded-theory study using qualitative interviews</strong>.
+              We’d like to offer sets you can use as they are or change to fit your study. Here’s
+              one idea for a <strong>grounded-theory study using interviews</strong>.
             </p>
             <dl class="study-steps">
               <div>
@@ -188,25 +184,23 @@
               </div>
             </dl>
             <p>
-              The researcher makes the comparisons, revises categories and directs further sampling.
-              This is an illustrative starting arrangement. The browser preview currently runs the
-              fixed transcript-and-quote kit.
+              You decide which examples belong together and who to interview next. This set is an
+              idea for a future kit. Today you can try the two bricks in the interview kit.
             </p>
           </section>
           <section id="review">
             <h2>Check the method and its result</h2>
             <p>
-              For a methodological claim, ask which source passage supports it and where it applies.
-              For an implementation, ask which version ran, on what material, and how its result
-              compared with the expected one. A composed brick also needs a check from original
-              input to final result: a timestamp can change units at a handoff even if each step
-              works on its own.
+              Ask what the tool can tell you. A tool might spot a smile. To say how the person felt,
+              you need more evidence. Check which version was tested, what it was tested on and
+              where it made mistakes. Check the whole set too. One brick might count time in seconds
+              while the next expects minutes.
             </p>
             <h3 id="trace">Follow the evidence back</h3>
             <p>
-              A result should retain the source version and passage or time interval, plus the
-              method version and settings that produced it. Web Annotation and PROV-O offer ways to
-              describe those links. In the working kit you can already return from a kept quote to
+              A result should point back to the exact words or moment it came from. It should also
+              show which version of the source and tool you used, and which settings you chose.
+              Web Annotation and PROV-O are two standards for recording those links. In the working kit you can already return from a kept quote to
               the speaker turn it came from.
             </p>
             <p class="guide-links">
