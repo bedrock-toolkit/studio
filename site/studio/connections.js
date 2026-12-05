@@ -49,10 +49,14 @@ export function setupConnections({
     announce(
       from
         ? label + " connected to " + labelOf(from) + "."
-        : label + " has no input. Open the brick to connect it.",
+        : label + " has no input. Choose Connect input to attach it.",
     );
     closeDialog();
-    boardButton(id)?.focus();
+    const target = boardButton(id);
+    (from
+      ? target
+      : target?.closest("[data-node]")?.querySelector(".brick-connect") || target
+    )?.focus();
   }
   function displayName(id) {
     const node = nodeOf(id);
@@ -76,29 +80,69 @@ export function setupConnections({
       button("Connect input", "button primary", () => attach(brick, select.value)),
     );
   }
-  function controls(node) {
-    const area = document.createElement("div");
-    area.className = "input-controls";
-    const brick = { skillId: node.skillId, nodeId: node.id };
-    const ids = options(brick).filter((id) => id !== node.from);
-    if (ids.length)
-      area.append(
-        button(node.from ? "Change input" : "Connect input", "button", () => picker(brick, ids)),
-      );
-    else if (!node.from) {
-      const tip = document.createElement("p");
-      tip.className = "muted";
-      tip.textContent =
-        "Add a brick that makes " +
+  function inputControl(node) {
+    return button("Connect input", "brick-connect", () => {
+      if (busy() || node.from) return;
+      const brick = { skillId: node.skillId, nodeId: node.id };
+      const ids = options(brick);
+      if (ids.length) return picker(brick, ids);
+      const note = document.createElement("p");
+      note.textContent =
+        "This brick needs " +
         methods
           .get(node.skillId)
           .inputs.map((type) => typeLabel(type).toLowerCase())
           .join(" or ") +
-        ", or change your starting material.";
-      area.append(tip);
+        ". Add matching material or a brick that makes it.";
+      openDialog(
+        "Connect " + methods.get(node.skillId).label,
+        note,
+        button("Back to the board", "button", closeDialog),
+      );
+    });
+  }
+  const wireLayer = document.createElement("div");
+  wireLayer.className = "wire-controls";
+  const hitMap = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  hitMap.setAttribute("class", "wires wire-hit-map");
+  hitMap.setAttribute("aria-hidden", "true");
+  board.append(hitMap, wireLayer);
+  const links = new Map();
+  function drawWireControls(specs) {
+    const current = new Set(specs.map((spec) => spec.node.id));
+    for (const [id, pair] of links)
+      if (!current.has(id)) {
+        pair.control.remove();
+        pair.hit.remove();
+        links.delete(id);
+      }
+    for (const { node, x, y, path } of specs) {
+      let pair = links.get(node.id);
+      if (!pair) {
+        const control = button("×", "wire-disconnect", () =>
+          attach({ skillId: node.skillId, nodeId: node.id }, null),
+        );
+        control.dataset.wire = node.id;
+        const face = document.createElement("span");
+        face.textContent = "×";
+        control.replaceChildren(face);
+        const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        hit.setAttribute("class", "wire-pick");
+        hit.addEventListener("pointerenter", () => control.classList.add("near-wire"));
+        hit.addEventListener("pointerleave", () => control.classList.remove("near-wire"));
+        hitMap.append(hit);
+        wireLayer.append(control);
+        pair = { hit, control };
+        links.set(node.id, pair);
+      }
+      const label = "Disconnect " + displayName(node.from) + " from " + displayName(node.id);
+      pair.control.title = label;
+      pair.control.setAttribute("aria-label", label);
+      pair.control.disabled = node.status === "running";
+      pair.control.style.left = Math.max(22, x - 22) + "px";
+      pair.control.style.top = y + "px";
+      pair.hit.setAttribute("d", path);
     }
-    if (node.from) area.append(button("Disconnect input", "plain", () => attach(brick, null)));
-    return area;
   }
   function clearMarks() {
     for (const target of board.querySelectorAll("[data-drop-choice]")) {
@@ -113,16 +157,21 @@ export function setupConnections({
   function rememberPress(event) {
     // Scrolling can move another shelf row under the pointer before the native
     // drag starts. Preserve the brick that the researcher actually picked up.
-    pressed = event.target.closest("[data-skill], [data-node]");
+    pressed = event.target.closest("[data-skill], .block");
   }
   function start(event) {
+    if (
+      event.target.closest(".section-grip") ||
+      event.dataTransfer.types.includes("application/x-brickbox-section-node")
+    )
+      return;
     if (busy()) {
       event.preventDefault();
       return;
     }
     const origin = pressed?.isConnected ? pressed : event.target;
     const tool = origin.closest("[data-skill]");
-    const row = origin.closest("[data-node]");
+    const row = origin.closest(".block")?.closest("[data-node]");
     const node = row && nodeOf(row.dataset.node);
     if (!tool && !node) return;
     clearMarks();
@@ -172,11 +221,14 @@ export function setupConnections({
     } else attach(brick, target?.closest("[data-node]")?.dataset.node || null);
   }
   document.addEventListener("pointerdown", rememberPress);
-  document.addEventListener("pointerup", () => { pressed = null; });
+  document.addEventListener("pointerup", () => {
+    pressed = null;
+  });
   shelf.addEventListener("dragstart", start);
   board.addEventListener("dragstart", start);
   document.addEventListener("dragend", clearMarks);
+  board.addEventListener("brickbox-section-move", clearMarks);
   board.addEventListener("dragover", over);
   board.addEventListener("drop", drop);
-  return { controls };
+  return { inputControl, drawWireControls };
 }

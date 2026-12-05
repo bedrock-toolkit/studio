@@ -42,6 +42,43 @@ async function contentId(parts) {
   return "ni:///sha-256;" + base64url;
 }
 
+export async function codingTarget(sourceId, selection, turn, chars) {
+  const { turnIndex, start, end, exact } = selection;
+  const source = {
+    id: await contentId(["turn", sourceId, turnIndex, turn.text]),
+    type: "Text", format: "text/plain", belongsTo: sourceId, turnIndex,
+  };
+  if (turn.speaker != null) source.speaker = turn.speaker;
+  if (turn.start != null) source.turnStart = turn.start;
+  if (turn.end != null) source.turnEnd = turn.end;
+  return { type: "SpecificResource", source, selector: [
+    { type: "TextPositionSelector", start, end },
+    { type: "TextQuoteSelector", exact, prefix: chars.slice(Math.max(start - 32, 0), start).join(""), suffix: chars.slice(end, end + 32).join("") },
+  ] };
+}
+
+export async function codingAnnotation(target, selection) {
+  const { sourceId, turnIndex, start, end, exact } = selection;
+  const label = selection.label.trim();
+  const memo = selection.memo || "";
+  const id = await contentId(["annotation", sourceId, turnIndex, start, end, exact, label, memo]);
+  const body = [{ type: "TextualBody", purpose: "tagging", format: "text/plain", value: label }];
+  if (memo) body.push({ type: "TextualBody", purpose: "commenting", format: "text/plain", value: memo });
+  return { id, type: "Annotation", motivation: "tagging", body, target };
+}
+
+export async function codingPage(sourceId, items) {
+  const collectionId = await contentId(["collection", sourceId, items.map(item => item.id)]);
+  if (!items.length) {
+    return { "@context": context, id: collectionId, type: "AnnotationCollection", label: "Coded passages",
+      belongsTo: sourceId, total: 0, items: [] };
+  }
+  const id = await contentId(["page", collectionId, 0]);
+  return { "@context": context, id, type: "AnnotationPage", belongsTo: sourceId, startIndex: 0,
+    partOf: { id: collectionId, type: "AnnotationCollection", label: "Coded passages", total: items.length, first: id, last: id },
+    items };
+}
+
 export async function run(artifact, { signal, options = {} } = {}) {
   const turns = artifact?.value?.turns;
   if (artifact?.type !== ns + "SpeakerTurns" || !Array.isArray(turns)) throw new Error("Choose a set of speaker turns.");
@@ -53,43 +90,14 @@ export async function run(artifact, { signal, options = {} } = {}) {
   for (const selection of annotations) {
     signal?.throwIfAborted();
     const chars = checkSelection(turns, sourceId, selection);
-    const { turnIndex, start, end, exact } = selection;
-    const turn = turns[turnIndex];
-    const label = selection.label.trim();
-    const memo = selection.memo || "";
-    const id = await contentId(["annotation", sourceId, turnIndex, start, end, exact, label, memo]);
-    if (seen.has(id)) throw new Error("This passage already has that label and memo.");
-    seen.add(id);
-    const source = {
-      id: await contentId(["turn", sourceId, turnIndex, turn.text]),
-      type: "Text", format: "text/plain", belongsTo: sourceId, turnIndex,
-    };
-    if (turn.speaker != null) source.speaker = turn.speaker;
-    if (turn.start != null) source.turnStart = turn.start;
-    if (turn.end != null) source.turnEnd = turn.end;
-    const body = [{ type: "TextualBody", purpose: "tagging", format: "text/plain", value: label }];
-    if (memo) body.push({ type: "TextualBody", purpose: "commenting", format: "text/plain", value: memo });
-    items.push({
-      id, type: "Annotation", motivation: "tagging", body,
-      target: {
-        type: "SpecificResource", source,
-        selector: [
-          { type: "TextPositionSelector", start, end },
-          { type: "TextQuoteSelector", exact, prefix: chars.slice(Math.max(start - 32, 0), start).join(""), suffix: chars.slice(end, end + 32).join("") },
-        ],
-      },
-    });
+    const target = await codingTarget(sourceId, selection, turns[selection.turnIndex], chars);
+    const annotation = await codingAnnotation(target, selection);
+    if (seen.has(annotation.id)) throw new Error("This passage already has that label and memo.");
+    seen.add(annotation.id);
+    items.push(annotation);
   }
   signal?.throwIfAborted();
-  const collectionId = await contentId(["collection", sourceId, items.map(item => item.id)]);
-  if (!items.length) {
-    return { "@context": context, id: collectionId, type: "AnnotationCollection", label: "Coded passages",
-      belongsTo: sourceId, total: 0, items: [] };
-  }
-  const id = await contentId(["page", collectionId, 0]);
-  return { "@context": context, id, type: "AnnotationPage", belongsTo: sourceId, startIndex: 0,
-    partOf: { id: collectionId, type: "AnnotationCollection", label: "Coded passages", total: items.length, first: id, last: id },
-    items };
+  return codingPage(sourceId, items);
 }
 
 export function codingRows(page) {

@@ -410,3 +410,23 @@ button.rv-frame {
 .rv-pages {
   flex-wrap: wrap;
 }
+.rv-evidence {
+  min-width: 0;
+  align-self: start;
+}
+.rv-evidence .rv-layers {
+  margin-bottom: 0.45rem;
+}
+.rv-evidence .rv-layers legend {
+  font: 730 1.18rem/1.2 var(--display);
+}
+.rv-evidence-stack {
+  display: grid;
+  gap: 0.75rem;
+}
+.rv-evidence .rv-card[data-type="VideoFrames"] .rv-frames {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+}
+.rv-card[data-type="SpeakerAttributions"] {
+  --rv-head: #e8e4f6;
+}

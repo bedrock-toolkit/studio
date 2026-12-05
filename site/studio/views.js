@@ -1,5 +1,6 @@
 // Display belongs to Studio. A brick supplies a typed artifact, never executable UI.
 import { namespace } from "./engine.js";
+import { createProposalSummary } from "./agent-coding-ui.js";
 
 const key = (artifact) => artifact.provenance?.["@id"] || artifact.id;
 const term = (artifact) =>
@@ -14,11 +15,13 @@ const titles = {
   AudioRecording: "Recording",
   InterviewTranscript: "Transcript",
   SpeakerTurns: "Speaker turns",
+  SpeakerAttributions: "Speaker labels",
   PitchTrack: "Voice pitch",
   VideoFrames: "Still frames",
   PoseTrack: "Body landmarks",
   AudioSamples: "Sound samples",
   CodedPassages: "Coded passages",
+  CodeSuggestions: "Suggested codes",
   QuestionNotes: "Question notes",
   QuoteCollection: "Kept quotes",
   CsvFile: "CSV file",
@@ -280,6 +283,23 @@ function textRows(host, a, { clock, onKeepQuote, onOpenSource }, rows, empty) {
     mark(t);
   }
   clock?.watch(sync);
+}
+
+function speakerLabels(host, artifact, options) {
+  const { sourceId, attributions } = artifact.value;
+  const parentId = artifact.provenance?.["prov:wasDerivedFrom"]?.["@id"];
+  const source = options.artifacts?.find((a) => key(a) === sourceId && term(a) === "SpeakerTurns");
+  const rows = attributions.map((row) => {
+    const linked = sourceId === parentId && row.target?.source === sourceId;
+    const turn = linked ? source?.value.turns[row.turnIndex] : null;
+    return {
+      start: linked ? row.start : null,
+      end: linked ? row.end : null,
+      speaker: row.speaker,
+      text: "Turn " + (row.turnIndex + 1) + (turn ? " · " + turn.text : ""),
+    };
+  });
+  textRows(host, artifact, options, rows, "No speaker labels were assigned.");
 }
 
 function transcript(host, a, opts) {
@@ -570,7 +590,7 @@ function interviewReview(host, a, options) {
   if (group) {
     // Resolve lineage before filtering: intermediate processing artifacts may be omitted from the index.
     const layers = group.artifacts.filter(
-      (item) => indexed.has(key(item)) && term(item) !== "InterviewReview",
+      (item) => indexed.has(key(item)) && !["InterviewReview", "SupportingFile"].includes(term(item)),
     );
     host.append(buildReview([{ source: group.source, artifacts: layers }], options));
     const present = new Set(layers.map(key));
@@ -625,8 +645,10 @@ const renderers = new Map(
     VideoFrames: frames,
     PoseTrack: pose,
     AudioSamples: samples,
+    SpeakerAttributions: speakerLabels,
     InterviewReview: interviewReview,
     CodedPassages: coded,
+    CodeSuggestions: (host, a) => host.append(createProposalSummary(a)),
     CsvFile: fileResult,
     JsonLdFile: fileResult,
   }),
@@ -731,11 +753,110 @@ function observationPanel(source, clock, { observations = [], onObserve }) {
   return section;
 }
 
-export function renderReview(artifacts, options = {}) {
-  return buildReview(
-    groupForReview([...artifacts].filter((a) => term(a) !== "InterviewReview")),
-    options,
+// A coding sheet has one fixed transcript revision. Only follow its PROV ancestry;
+// a matching name, slot, study or timestamp cannot place another item on this clock.
+export function createEvidenceLayers(input, { artifacts = [], titleFor } = {}) {
+  const available = [...artifacts];
+  if (!available.some((a) => key(a) === key(input))) available.push(input);
+  const matches = available.filter((a) => key(a) === key(input));
+  const group =
+    matches.length === 1
+      ? groupForReview(available).find((g) => g.artifacts.includes(matches[0]))
+      : null;
+  const roots = ["InterviewVideo", "AudioRecording", "InterviewTranscript", "SpeakerTurns"];
+  const relevant = new Set([
+    "InterviewVideo",
+    "AudioRecording",
+    "PitchTrack",
+    "VideoFrames",
+    "PoseTrack",
+    "CodedPassages",
+    "SpeakerAttributions",
+    "QuestionNotes",
+    "QuoteCollection",
+  ]);
+  const layers =
+    group && roots.includes(term(group.source))
+      ? group.artifacts.filter((a) => a !== input && relevant.has(term(a)))
+      : [];
+  const recording = layers.find(
+    (a) => a === group.source && ["AudioRecording", "InterviewVideo"].includes(term(a)),
   );
+  const clock =
+    recording && timed(recording.value.duration) && recording.value.duration > 0
+      ? createClock(recording.value.duration)
+      : null;
+  if (!layers.length) return { element: null, timed: false, seek() {} };
+  const panel = make("aside", "rv-evidence");
+  panel.setAttribute("aria-label", "Related evidence");
+  const picker = make("fieldset", "rv-layers");
+  picker.append(make("legend", "", "Evidence layers"));
+  const grid = make("div", "rv-evidence-stack");
+  const groups = new Map();
+  for (const layer of layers) {
+    const base = (layer === recording ? "Recording" : titleFor?.(layer)) || titles[term(layer)];
+    groups.set(base, (groups.get(base) || 0) + 1);
+  }
+  const numbers = new Map();
+  const updates = [];
+  const empty = hint("Select a layer to see it alongside the transcript.");
+  function showEmpty() {
+    empty.hidden = updates.some((toggle) => toggle.checked);
+  }
+  for (const layer of layers) {
+    const base = (layer === recording ? "Recording" : titleFor?.(layer)) || titles[term(layer)];
+    const number = (numbers.get(base) || 0) + 1;
+    numbers.set(base, number);
+    const title = groups.get(base) > 1 ? base + " " + number : base;
+    const view = renderArtifact(layer, { clock, title, artifacts: available });
+    const label = make("label"),
+      toggle = make("input");
+    toggle.type = "checkbox";
+    toggle.checked = layer === recording || (!recording && !updates.length);
+    view.hidden = !toggle.checked;
+    // Keep the master player mounted so a hidden recording can still follow explicit seeks.
+    toggle.addEventListener("change", () => {
+      view.hidden = !toggle.checked;
+      if (view.hidden) view.querySelectorAll("audio,video").forEach((player) => player.pause());
+      showEmpty();
+    });
+    updates.push(toggle);
+    label.append(toggle, document.createTextNode(title));
+    picker.append(label);
+    grid.append(view);
+  }
+  panel.append(picker, grid, empty);
+  showEmpty();
+  return {
+    element: panel,
+    timed: !!clock,
+    seek(time) {
+      if (timed(time)) clock?.seek(time);
+    },
+  };
+}
+
+// On a narrow screen the evidence follows the form. Keep a direct, keyboard-accessible
+// route in either direction without rebuilding controls or losing text selection.
+export function attachEvidence(sheet, form, evidence, returnLabel) {
+  function goTo(section) {
+    const focus = section.querySelector("select, input, textarea, button:not(.coding-mobile-jump)");
+    focus?.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+  }
+  form.prepend(button("See evidence layers", () => goTo(evidence), "link-button coding-mobile-jump"));
+  evidence.prepend(button(returnLabel, () => goTo(form), "link-button coding-mobile-jump"));
+  sheet.classList.add("with-evidence");
+  sheet.append(form, evidence);
+}
+
+export function renderReview(artifacts, options = {}) {
+  const available = [...artifacts];
+  // Resolve ancestry using all artifacts before selecting the requested display panels.
+  const groups = groupForReview(available).filter(
+    (g) => !["SupportingFile", "InterviewReview"].includes(term(g.source)),
+  );
+  return buildReview(groups, { ...options, artifacts: available });
 }
 
 function buildReview(groups, options) {
@@ -748,14 +869,35 @@ function buildReview(groups, options) {
   function draw(group) {
     const { source } = group,
       type = term(source);
+    const order = Array.isArray(options.panels) ? [...new Set(options.panels)] : null;
+    const all = [
+      source,
+      ...group.artifacts.filter(
+        (a) => a !== source && !["SupportingFile", "InterviewReview"].includes(term(a)),
+      ),
+    ];
+    const sorted = order
+      ? [
+          ...new Set(
+            order.flatMap((panel) =>
+              all.filter(
+                (a) =>
+                  term(a) === panel ||
+                  (panel === "InterviewRecording" &&
+                    ["InterviewVideo", "AudioRecording"].includes(term(a))),
+              ),
+            ),
+          ),
+        ]
+      : all;
     const media =
+      sorted.includes(source) &&
       ["AudioRecording", "InterviewVideo"].includes(type) &&
       (source.value?.blob instanceof Blob || localUrl(source.value?.url));
     const clock =
       media && timed(source.value.duration) && source.value.duration > 0
         ? createClock(source.value.duration)
         : null;
-    const sorted = [source, ...group.artifacts.filter((a) => a !== source)];
     const tools = make("fieldset", "rv-layers"),
       legend = make("legend", "", "Show layers");
     tools.append(legend);
@@ -769,14 +911,14 @@ function buildReview(groups, options) {
         titles[term(a)] ||
         a.label ||
         "Result";
-      const layer = renderArtifact(a, { ...options, clock, title: name });
+      const layer = renderArtifact(a, { ...options, clock, title: name, onOpenSource: undefined });
       if (a !== source) {
         const label = make("label");
         const toggle = make("input");
         toggle.type = "checkbox";
         const isWords = ["SpeakerTurns", "InterviewTranscript"].includes(term(a));
         const firstWordLayer = isWords && !seenWords;
-        toggle.checked = firstWordLayer || ["PitchTrack", "VideoFrames"].includes(term(a));
+        toggle.checked = !!order || firstWordLayer || ["PitchTrack", "VideoFrames"].includes(term(a));
         if (isWords) seenWords = true;
         layer.hidden = !toggle.checked;
         toggle.addEventListener("change", () => {
@@ -793,10 +935,14 @@ function buildReview(groups, options) {
     }
     body.replaceChildren(intro);
     if (sorted.length > 1) body.append(tools);
-    body.append(grid);
+    if (sorted.length) body.append(grid);
+    else body.append(hint("This interview has no results for the selected panels yet."));
     if (key(source) === options.startAt?.sourceId && timed(options.startAt?.time))
       clock?.seek(options.startAt.time);
-    if (options.onObserve || options.observations?.some((o) => o.sourceId === key(source)))
+    if (
+      options.notes !== false &&
+      (options.onObserve || options.observations?.some((o) => o.sourceId === key(source)))
+    )
       body.append(observationPanel(source, clock, options));
   }
   if (groups.length > 1) {

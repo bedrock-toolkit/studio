@@ -49,6 +49,7 @@ GRAPH_CHECK = """async () => {
     rejects(() => kit.add('turns','b',s), 'own ID');
     kit.connect(s,'b');
     equal(kit.artifact(s), null); equal(kit.artifact(q),null);
+    equal(kit.history.get(oldOutput).artifact.id,oldOutput);
     equal(kit.artifact(s2).id,retained);
     kit.connect(q,s2); await kit.run(q);
     if (kit.artifact(q).id === qOutput.id) throw Error('Reused stale output');
@@ -72,6 +73,22 @@ def exercise_board(page):
     page.locator("#app").wait_for(state="visible", timeout=15000)
     flow = page.locator("#flow")
     shelf = page.locator("#bricks")
+    def drag(origin, target, offset=None):
+        # Start dragging before scrolling to a distant target. The shelf can be
+        # taller than the viewport and Playwright's one-hop drag can miss it.
+        origin.scroll_into_view_if_needed()
+        box = origin.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 10, y, steps=4)
+        target.scroll_into_view_if_needed()
+        box = target.bounding_box()
+        dx, dy = offset or (box["width"] / 2, box["height"] / 2)
+        x, y = box["x"] + dx, box["y"] + dy
+        page.mouse.move(x, y, steps=5)
+        page.mouse.move(x + 1, y)
+        page.mouse.up()
     def ids():
         return set(flow.locator(".brick-line").evaluate_all("rows => rows.map(row => row.dataset.node)"))
     def new_brick(before):
@@ -80,43 +97,49 @@ def exercise_board(page):
         return flow.locator('[data-node="' + added.pop() + '"]')
     before = ids()
     initial = len(before)
-    shelf.locator('[data-skill="turns"]').drag_to(page.locator(".source-row"))
+    drag(shelf.locator('[data-skill="turns"]'), page.locator(".source-row"))
     assert flow.locator(".brick-line").count() == initial + 1
     split_row = new_brick(before)
     split = split_row.locator(".block")
     split_id = split_row.get_attribute("data-node")
     before = ids()
-    shelf.locator('[data-skill="questions"]').drag_to(split)
+    drag(shelf.locator('[data-skill="questions"]'), split)
     assert flow.locator(".brick-line").count() == initial + 2
-    assert "From Split speaker turns" in new_brick(before).inner_text()
+    wire = page.locator('.wire-disconnect[data-wire="' + new_brick(before).get_attribute("data-node") + '"]')
+    wire.wait_for()
+    assert "Split speaker turns" in wire.get_attribute("aria-label")
 
     # Directly dropping onto an incompatible input must leave the graph alone.
-    shelf.locator('[data-skill="pitch"]').drag_to(page.locator(".source-row"))
+    drag(shelf.locator('[data-skill="pitch"]'), page.locator(".source-row"))
     assert flow.locator(".brick-line").count() == initial + 2
 
     # Place a brick on blank paper, then use its dialog entirely by keyboard.
     before = ids()
-    paper = page.locator(".grid-paper")
-    shelf.locator('[data-skill="questions"]').drag_to(paper, target_position={"x": 4, "y": 8})
+    drag(shelf.locator('[data-skill="questions"]'), page.locator(".loose-drop"))
     assert flow.locator(".brick-line").count() == initial + 3
     loose = new_brick(before)
-    assert "Choose an input" in loose.inner_text()
-    loose.locator(".block").press("Enter")
+    connector = loose.get_by_role("button", name="Connect input", exact=True)
+    connector.press("Enter")
     dialog = page.locator("dialog[open]")
-    dialog.get_by_role("button", name="Connect input", exact=True).press("Enter")
     dialog.get_by_label("Use material from").select_option(split_id)
     dialog.get_by_role("button", name="Connect input", exact=True).press("Enter")
-    assert "From Split speaker turns" in loose.inner_text()
-    loose.locator(".block").press("Enter")
-    dialog.get_by_role("button", name="Disconnect input", exact=True).press("Enter")
-    assert "Choose an input" in loose.inner_text()
+    wire = page.locator('.wire-disconnect[data-wire="' + loose.get_attribute("data-node") + '"]')
+    wire.wait_for()
+    assert "Split speaker turns" in wire.get_attribute("aria-label")
+    wire.hover()
+    assert wire.locator("span").evaluate("face => getComputedStyle(face).opacity") == "1"
+    assert wire.bounding_box()["width"] >= 44 and wire.bounding_box()["height"] >= 44
+    wire.press("Enter")
+    connector.wait_for()
+    assert flow.locator(".brick-line").count() == initial + 3
+    assert wire.count() == 0
 
     # A non-drag shelf path must offer the same disconnected placement.
     before = ids()
     shelf.locator('[data-skill="quotes"]').press("Enter")
     dialog.get_by_role("button", name="Add without an input", exact=True).press("Enter")
     assert flow.locator(".brick-line").count() == initial + 4
-    assert "Choose an input" in new_brick(before).inner_text()
+    assert new_brick(before).get_by_role("button", name="Connect input", exact=True).is_visible()
 
 
 def main():
@@ -131,9 +154,17 @@ def main():
             page.evaluate(GRAPH_CHECK)
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/")
             exercise_board(page)
+            mobile = browser.new_page(viewport={"width":390, "height":844}, is_mobile=True, has_touch=True)
+            mobile.goto(f"http://127.0.0.1:{server.server_port}/studio/")
+            cut = mobile.locator(".wire-disconnect").first
+            cut.wait_for()
+            target = cut.get_attribute("data-wire")
+            assert cut.locator("span").evaluate("face => getComputedStyle(face).opacity") == "1"
+            cut.tap()
+            assert mobile.locator('[data-node="' + target + '"] .brick-connect').is_visible()
             browser.close()
         server.shutdown()
-    print("Passed deferred connections, cycle rejection, ordering, invalidation and artifact checks; native drag and keyboard connection controls.")
+    print("Passed deferred connections, cycle rejection, ordering, invalidation and artifact checks; native drag, keyboard reconnection and touch wire controls.")
 
 
 if __name__ == "__main__":

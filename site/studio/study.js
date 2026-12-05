@@ -1,4 +1,6 @@
-import { zipSync, unzipSync } from "./vendor/fflate/browser.js";
+import { newGoal, restoreGoal } from "./goal.js";
+import { packStudy as pack, unpackStudy as unpack } from "./layer-archive.js";
+import { validateCodingArchive } from "./agent-coding-archive.js";
 import { checkSelection, codingRows } from "./skills/code-passages/skill.js";
 import {
   accepts,
@@ -7,12 +9,26 @@ import {
   createStudio,
   namespace,
 } from "./engine.js";
-import { fromText, loadFile, releaseSource } from "./source.js";
+import {
+  downloadSupportingFile,
+  fromText,
+  loadFile,
+  releaseSource,
+  revisedTranscript,
+  supportingFile,
+} from "./source.js";
 
 const methods = new Map(catalog.map((method) => [method.id, method]));
 const makeId = () => crypto.randomUUID();
 
 const own = (o, k) => Object.hasOwn(o, k);
+const isSupportingFile = (source) =>
+  source?.type === namespace + "SupportingFile";
+const transcriptType = namespace + "InterviewTranscript";
+const revisionIdPattern =
+  /^transcript-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const fileIdPattern =
+  /^file-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const samples = (file) => new URL("./samples/" + file, import.meta.url).href;
 const sourceTypes = {
   video: namespace + "InterviewVideo",
@@ -46,6 +62,44 @@ function addStarter(record) {
     const recording = sources.find((s) => record.kit.compatible("audio", s.id));
     if (recording) record.kit.add("audio", recording.id);
   }
+  const reviewSource = sources.find((s) => record.kit.compatible("review", s.id));
+  if (reviewSource) record.kit.add("review", reviewSource.id);
+}
+
+// A revision may refer to a machine transcript even after its brick was rerun.
+function transcriptVersions(record) {
+  const versions = new Map();
+  if (!record) return versions;
+  for (const artifact of [
+    ...record.kit.sources.values(),
+    ...record.kit.nodes.map((n) => n.output),
+    ...[...(record.kit.history?.values() || [])].map((entry) => entry.artifact),
+  ]) {
+    if (artifact?.type === transcriptType)
+      versions.set(artifact.provenance["@id"], artifact);
+  }
+  return versions;
+}
+
+function checkRevisions(sources, versions) {
+  const byId = new Map(versions);
+  for (const source of sources) {
+    if (source.type === transcriptType)
+      byId.set(source.provenance?.["@id"], source);
+  }
+  for (const source of sources.filter((s) => revisionIdPattern.test(s.id))) {
+    const seen = new Set([source.provenance?.["@id"]]);
+    let cursor = source;
+    while (cursor && revisionIdPattern.test(cursor.id)) {
+      const parent = cursor.provenance?.["prov:wasRevisionOf"]?.["@id"];
+      if (!byId.has(parent) || seen.has(parent))
+        throw new Error(
+          "This revision needs its earlier transcript in the same interview.",
+        );
+      seen.add(parent);
+      cursor = byId.get(parent);
+    }
+  }
 }
 
 function suitableInput(sources, skillId, expected) {
@@ -57,6 +111,8 @@ function suitableInput(sources, skillId, expected) {
 }
 
 function copySetup(origin, target) {
+  if (origin.view.sectionNames)
+    target.view.sectionNames = [...origin.view.sectionNames];
   const sourceList = [...target.kit.sources.values()];
   const identities = new Map();
   for (const step of origin.kit.nodes) {
@@ -66,7 +122,20 @@ function copySetup(origin, target) {
       target.view.sections ||= {};
       target.view.sections[id] = origin.view.sections[step.id];
     }
-    const options = structuredClone(origin.settings.get(step.id) || {});
+    if (origin.view.presentations?.[step.id]) {
+      target.view.presentations ||= {};
+      target.view.presentations[id] = structuredClone(
+        origin.view.presentations[step.id],
+      );
+    }
+    const evidenceSpecific = [
+      "propose-codes",
+      "review-codes",
+      "label-speakers",
+    ].includes(step.skillId);
+    const options = evidenceSpecific
+      ? {}
+      : structuredClone(origin.settings.get(step.id) || {});
     // These selections refer to exact turns in the original interview.
     if (step.skillId === "quotes") delete options.index;
     if (step.skillId === "code-passages") delete options.annotations;
@@ -107,16 +176,33 @@ function checkInputs(inputs) {
   const ids = new Set();
   for (const item of inputs) {
     checkArtifact(item);
-    if (sourceTypes[item.id] !== item.type || ids.has(item.id)) {
+    if (isSupportingFile(item)) {
+      if (
+        !fileIdPattern.test(item.id) ||
+        !item.provenance?.["@id"] ||
+        ids.has(item.id)
+      )
+        throw new Error("Each supporting file needs its own identifier.");
+    } else if (
+      revisionIdPattern.test(item.id) &&
+      item.type === transcriptType
+    ) {
+      if (!item.provenance?.["prov:wasRevisionOf"]?.["@id"] || ids.has(item.id))
+        throw new Error("Choose an earlier transcript for this revision.");
+    } else if (sourceTypes[item.id] !== item.type || ids.has(item.id)) {
       throw new Error("Choose one file of each kind per interview.");
     }
     ids.add(item.id);
   }
 }
 
-function pairingFor(sources, requested) {
+function pairingFor(sources, requested, additions = sources) {
   if (!requested) return null;
-  const transcript = sources.find((s) => s.id === "transcript");
+  const supplied = additions.filter((s) => s.type === transcriptType);
+  const candidates = supplied.length
+    ? supplied
+    : sources.filter((s) => s.type === transcriptType);
+  const transcript = candidates.length === 1 ? candidates[0] : null;
   const recordings = sources.filter(
     (s) => s.id === "video" || s.id === "audio",
   );
@@ -144,7 +230,8 @@ function snapshotInterview(record) {
     notes: record.notes,
     phase: record.phase,
     sources: [...record.kit.sources.values()].map((item) => {
-      if (!(item.value.blob instanceof Blob)) return item;
+      if (isSupportingFile(item) || !(item.value.blob instanceof Blob))
+        return item;
       const { url, poster, captions, ...value } = item.value;
       return {
         ...item,
@@ -154,14 +241,16 @@ function snapshotInterview(record) {
           captions === samples("station-interview.vtt"),
       };
     }),
+    history: [...(record.kit.history?.values() || [])],
     nodes: record.kit.nodes.map(
       ({ id, skillId, from, output, status, message }) => ({
         id,
         skillId,
         from: from || null,
         output,
-        status,
-        message,
+        // A browser close interrupts execution. Its durable state is ready to run.
+        status: status === "running" ? "ready" : status,
+        message: status === "running" ? "" : message,
       }),
     ),
     settings: live(record.settings),
@@ -172,6 +261,11 @@ function snapshotInterview(record) {
     observations: record.observations,
     view: {
       ...record.view,
+      presentations: Object.fromEntries(
+        Object.entries(record.view.presentations || {}).filter(([id]) =>
+          nodeIds.has(id),
+        ),
+      ),
       sections: Object.fromEntries(
         Object.entries(record.view.sections || {}).filter(([id]) =>
           nodeIds.has(id),
@@ -180,52 +274,6 @@ function snapshotInterview(record) {
     },
     pendingInputs: live(record.pendingInputs),
   };
-}
-
-// A store-only ZIP keeps even large media in its original format. study.json
-// references named files so researchers can also open the archive outside Studio.
-const safeName = (name) =>
-  String(name || "recording")
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .slice(0, 100);
-async function pack(manifest) {
-  const members = {};
-  const pending = [];
-  let count = 0;
-  const json = JSON.stringify(
-    manifest,
-    function (_key, value) {
-      const blob = value instanceof Blob;
-      if (!blob && !(value instanceof Float32Array)) return value;
-      const filename = blob ? safeName(this.name) : "samples.f32le";
-      const path = "attachments/" + ++count + "-" + filename;
-      if (blob)
-        pending.push(
-          value.arrayBuffer().then((buffer) => {
-            members[path] = new Uint8Array(buffer);
-          }),
-        );
-      else {
-        const bytes = new Uint8Array(value.length * 4);
-        const data = new DataView(bytes.buffer);
-        for (let i = 0; i < value.length; i++)
-          data.setFloat32(i * 4, value[i], true);
-        members[path] = bytes;
-      }
-      return {
-        $attachment: path,
-        kind: blob ? "blob" : "float32-le",
-        size: blob ? value.size : value.byteLength,
-        mediaType: blob ? value.type : "application/octet-stream",
-      };
-    },
-    2,
-  );
-  members["study.json"] = new TextEncoder().encode(json);
-  await Promise.all(pending);
-  return new Blob([zipSync(members, { level: 0 })], {
-    type: "application/zip",
-  });
 }
 
 function badFile() {
@@ -250,66 +298,79 @@ function mapOf(entries, test = () => true) {
   return map;
 }
 
-async function unpack(file) {
-  if (!(file instanceof Blob) || file.size < 22 || file.size > 0xffffffff)
-    badFile();
-  try {
-    const names = new Set();
-    let total = 0;
-    const members = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-      filter(entry) {
-        total += entry.size;
-        if (
-          names.has(entry.name) ||
-          entry.compression !== 0 ||
-          entry.size !== entry.originalSize ||
-          total > file.size ||
-          !(
-            entry.name === "study.json" ||
-            /^attachments\/[0-9]+-[A-Za-z0-9._-]+$/.test(entry.name)
-          )
-        )
-          badFile();
-        names.add(entry.name);
-        return true;
-      },
-    });
-    if (!own(members, "study.json")) badFile();
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(members["study.json"]),
-      (_key, value) => {
-        if (!object(value) || !own(value, "$attachment")) return value;
-        const path = value.$attachment;
-        if (
-          !names.delete(path) ||
-          path === "study.json" ||
-          typeof value.mediaType !== "string"
-        )
-          badFile();
-        const bytes = members[path];
-        if (value.size !== bytes.byteLength) badFile();
-        if (value.kind === "blob")
-          return new Blob([bytes], { type: value.mediaType });
-        if (value.kind !== "float32-le" || bytes.length % 4) badFile();
-        const view = new DataView(
-          bytes.buffer,
-          bytes.byteOffset,
-          bytes.byteLength,
-        );
-        const pcm = new Float32Array(bytes.length / 4);
-        for (let i = 0; i < pcm.length; i++)
-          pcm[i] = view.getFloat32(i * 4, true);
-        return pcm;
-      },
-    );
-  } catch {
-    badFile();
-  }
-}
-
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const string = (value) => typeof value === "string";
+
+// Verify every saved result against its own input, including a version whose
+// producing brick was since rerun or removed. Imported links are never fetched.
+function verifyLayers(kit) {
+  const sources = [...kit.sources.values()];
+  const layers = [
+    ...kit.history.values(),
+    ...kit.nodes
+      .filter((n) => n.output)
+      .map((n) => ({
+        artifact: n.output,
+        skillId: n.skillId,
+        fromId: kit.artifact(n.from)?.provenance?.["@id"],
+      })),
+  ];
+  const artifacts = new Map(sources.map((a) => [a.provenance["@id"], a]));
+  for (const { artifact } of layers) artifacts.set(artifact.id, artifact);
+  if (artifacts.size !== sources.length + layers.length) badFile();
+  const parents = new Map();
+  for (const { artifact, skillId, fromId } of layers) {
+    const parent = artifacts.get(fromId);
+    if (
+      !parent ||
+      !accepts(methods.get(skillId).inputs, parent.type) ||
+      artifact.provenance["prov:wasDerivedFrom"]?.["@id"] !== fromId
+    )
+      badFile();
+    parents.set(artifact.id, fromId);
+    if (
+      artifact.value.frames?.some(
+        (f) =>
+          own(f, "url") &&
+          !/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=\s]+$/.test(
+            f.url,
+          ),
+      )
+    )
+      badFile();
+    if (skillId === "code-passages") {
+      if (artifact.value.belongsTo !== fromId) badFile();
+      for (const row of codingRows(artifact.value))
+        checkSelection(parent.value.turns, fromId, row);
+    }
+    if (skillId === "label-speakers") {
+      if (artifact.value.sourceId !== fromId) badFile();
+      for (const a of artifact.value.attributions) {
+        const turn = parent.value.turns[a.turnIndex];
+        if (
+          !turn ||
+          a.target.source !== fromId ||
+          (a.start ?? null) !== (turn.start ?? null) ||
+          (a.end ?? null) !== (turn.end ?? null)
+        )
+          badFile();
+      }
+    }
+  }
+  const grounded = new Set(sources.map((s) => s.provenance["@id"]));
+  for (const id of parents.keys()) {
+    let walk = id;
+    const visited = new Set();
+    while (!grounded.has(walk)) {
+      if (!parents.has(walk) || visited.has(walk)) badFile();
+      visited.add(walk);
+      walk = parents.get(walk);
+    }
+    for (const ancestor of visited) grounded.add(ancestor);
+  }
+  return artifacts;
+}
 
 function restoreInterview(raw) {
   if (
@@ -339,7 +400,14 @@ function restoreInterview(raw) {
       )
         badFile();
       const { sampleDisplay, ...source } = saved;
-      if (source.id === "transcript") {
+      if (isSupportingFile(source)) {
+        const { blob, name, size, mediaType } = source.value;
+        // The archive cannot supply a player, preview URL, or rendered HTML for a document.
+        source.value = { blob, name, size, mediaType };
+      } else if (
+        source.id === "transcript" ||
+        revisionIdPattern.test(source.id)
+      ) {
         if (!source.type.endsWith("#InterviewTranscript")) badFile();
         // A text field with arbitrary HTML remains text. Never accept a player URL from an archive.
         source.value = {
@@ -380,14 +448,14 @@ function restoreInterview(raw) {
     checkInputs(sources);
     const mediaIds = new Set(
       sources
-        .filter((s) => s.id !== "transcript")
+        .filter((s) => s.id === "video" || s.id === "audio")
         .map((s) => s.provenance["@id"]),
     );
     for (const source of sources) {
       const parent = source.provenance["prov:wasDerivedFrom"];
       if (
         parent != null &&
-        (source.id !== "transcript" ||
+        (source.type !== transcriptType ||
           !string(parent["@id"]) ||
           (mediaIds.size && !mediaIds.has(parent["@id"])))
       )
@@ -440,16 +508,6 @@ function restoreInterview(raw) {
         )
           badFile();
         checkArtifact(output);
-        if (
-          output.value.frames?.some(
-            (f) =>
-              own(f, "url") &&
-              !/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=\s]+$/.test(
-                f.url,
-              ),
-          )
-        )
-          badFile();
       } else if (node.output) badFile();
       Object.assign(result.kit.nodes[i], {
         output: node.output,
@@ -468,20 +526,9 @@ function restoreInterview(raw) {
       )
         badFile();
     }
-    const identities = new Set(
-      [
-        ...result.kit.sources.values(),
-        ...result.kit.nodes.flatMap((n) => (n.output ? [n.output] : [])),
-      ].map((a) => a.provenance["@id"]),
-    );
-    if (
-      identities.size !==
-      result.kit.sources.size + result.kit.nodes.filter((n) => n.output).length
-    )
-      badFile();
-    const sourceIds = new Set(
-      [...result.kit.sources.values()].map((s) => s.provenance["@id"]),
-    );
+    result.kit.restoreHistory(raw.history || []);
+    checkRevisions(sources, transcriptVersions(result));
+    const artifacts = verifyLayers(result.kit);
     if (
       raw.observations.some(
         (o) =>
@@ -489,7 +536,7 @@ function restoreInterview(raw) {
           !string(o.id) ||
           !string(o.text) ||
           !o.text.trim() ||
-          !sourceIds.has(o.sourceId) ||
+          !artifacts.has(o.sourceId) ||
           (o.start != null && (!Number.isFinite(o.start) || o.start < 0)) ||
           (o.end != null &&
             (!Number.isFinite(o.end) || o.start == null || o.end < o.start)),
@@ -501,6 +548,29 @@ function restoreInterview(raw) {
       (!object(raw.view.sections) ||
         Object.entries(raw.view.sections).some(
           ([id, label]) => !nodeIds.has(id) || !string(label),
+        ))
+    )
+      badFile();
+    if (
+      raw.view.sectionNames != null &&
+      (!Array.isArray(raw.view.sectionNames) ||
+        raw.view.sectionNames.some((name) => !string(name)))
+    )
+      badFile();
+    if (
+      raw.view.presentations != null &&
+      (!object(raw.view.presentations) ||
+        Object.entries(raw.view.presentations).some(
+          ([id, p]) =>
+            !nodeIds.has(id) ||
+            !object(p) ||
+            p.format !== "brickbox.view/1" ||
+            !string(p.name) ||
+            typeof p.notes !== "boolean" ||
+            !Array.isArray(p.panels) ||
+            !p.panels.length ||
+            p.panels.length > 32 ||
+            p.panels.some((panel) => !string(panel)),
         ))
     )
       badFile();
@@ -521,15 +591,6 @@ function restoreInterview(raw) {
       badFile();
     for (const [id, outputId] of result.reviews)
       if (result.kit.artifact(id)?.id !== outputId) badFile();
-    for (const node of result.kit.nodes.filter(
-      (n) => n.output && n.skillId === "code-passages",
-    )) {
-      const parent = result.kit.artifact(node.from),
-        parentId = parent.provenance["@id"];
-      if (node.output.value.belongsTo !== parentId) badFile();
-      for (const row of codingRows(node.output.value))
-        checkSelection(parent.value.turns, parentId, row);
-    }
     Object.assign(result, {
       notes: raw.notes,
       phase: raw.phase,
@@ -583,11 +644,44 @@ export function createStudy({
     notify();
   }
   function listen(record) {
-    record.unsubscribe = record.kit.subscribe(touch);
+    // Progress ticks update the board directly. Only durable graph changes need a disk write.
+    function graphKey() {
+      return JSON.stringify([
+        record.kit.sources.size,
+        record.kit.history.size,
+        ...record.kit.nodes.map((n) => [n.id, n.from, n.status, n.output?.id]),
+      ]);
+    }
+    let previous = graphKey();
+    record.unsubscribe = record.kit.subscribe(() => {
+      const current = graphKey();
+      if (current !== previous) {
+        previous = current;
+        touch();
+      }
+    });
   }
   const study = {
+    epoch: 0,
+    storage: null,
+    setStorage(state, message) {
+      if (
+        study.storage?.state !== state ||
+        study.storage?.message !== message
+      ) {
+        study.storage = { state, message };
+        notify();
+      }
+    },
+    id: "urn:uuid:" + makeId(),
     title: "My interview study",
-    question: "",
+    goal: newGoal(),
+    get question() {
+      return study.goal.draft;
+    },
+    set question(text) {
+      study.goal.draft = text;
+    },
     guide: "",
     get active() {
       return active;
@@ -620,6 +714,7 @@ export function createStudy({
     }) {
       guard();
       checkInputs(sources);
+      checkRevisions(sources, new Map());
       const attach = pairingFor(sources, pair);
       const record = interviewRecord(
         String(name || "").trim() || "Interview " + (records.length + 1),
@@ -630,7 +725,9 @@ export function createStudy({
           const origin = records.find((r) => r.id === copyFrom);
           if (!origin) throw new Error("Choose a setup from this study.");
           copySetup(origin, record);
-        } else if (starter) addStarter(record);
+        } else if (starter) {
+          addStarter(record);
+        }
       } catch (error) {
         record.kit.dispose();
         throw error;
@@ -649,15 +746,41 @@ export function createStudy({
       const next = records.find((r) => r.id === id);
       if (!next) throw new Error("Choose an interview in this study.");
       selected(next);
+      touch();
     },
     addMaterial(inputs, { pair = false } = {}) {
-      guard();
+      const documentsOnly =
+        Array.isArray(inputs) &&
+        inputs.length > 0 &&
+        inputs.every(isSupportingFile) &&
+        !pair;
+      const revisionsAndFilesOnly =
+        Array.isArray(inputs) &&
+        inputs.length > 0 &&
+        inputs.every(
+          (source) =>
+            isSupportingFile(source) || revisionIdPattern.test(source.id),
+        );
+      if (!documentsOnly) guard();
       if (!active) throw new Error("Add an interview first.");
       const combined = [...active.kit.sources.values(), ...inputs];
       checkInputs(combined);
-      const attach = pairingFor(combined, pair);
+      checkRevisions(combined, transcriptVersions(active));
+      const attach = pairingFor(combined, pair, inputs);
+      const identities = new Set(
+        combined.map((s) => s.provenance?.["@id"]).filter(Boolean),
+      );
+      if (
+        identities.size !==
+          combined.filter((s) => s.provenance?.["@id"]).length ||
+        inputs.some((s) => active.kit.nodes.some((n) => n.id === s.id))
+      ) {
+        throw new Error("Each new material needs its own identifier.");
+      }
       for (const source of inputs) active.kit.addSource(source);
+      // A reference document cannot start a method or rebind a paused workflow.
       attach?.();
+      if (revisionsAndFilesOnly) return;
       if (!active.kit.nodes.length) addStarter(active);
       for (const [id, expected] of active.pendingInputs) {
         const node = active.kit.nodes.find((n) => n.id === id);
@@ -677,24 +800,52 @@ export function createStudy({
       }
       selected(active);
     },
-    serialize() {
+    emptySnapshot() {
       guard();
-      return pack({
+      const empty = interviewRecord("Interview 1");
+      return {
         format: 1,
+        id: "urn:uuid:" + makeId(),
+        title: "My interview study",
+        goal: newGoal(),
+        question: "",
+        guide: "",
+        active: empty.id,
+        interviews: [snapshotInterview(empty)],
+      };
+    },
+    capture() {
+      return {
+        format: 1,
+        id: study.id,
         title: study.title,
         question: study.question,
+        goal: study.goal,
         guide: study.guide,
         active: active?.id,
         interviews: records.map(snapshotInterview),
-      });
+      };
+    },
+    serialize() {
+      guard();
+      return pack(study.capture());
     },
     async load(file) {
       guard();
       const before = revision;
       const doc = await unpack(file);
+      return study.restore(doc, before);
+    },
+    async restore(doc, before = revision) {
+      guard();
       if (
         !object(doc) ||
         doc.format !== 1 ||
+        (doc.id !== undefined &&
+          (typeof doc.id !== "string" ||
+            !/^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+              doc.id,
+            ))) ||
         !string(doc.title) ||
         !string(doc.question) ||
         !string(doc.guide) ||
@@ -702,12 +853,14 @@ export function createStudy({
         !doc.interviews.length
       )
         badFile();
+      const goal = restoreGoal(doc.goal, doc.question);
       const next = [];
       let chosen;
       try {
         for (const item of doc.interviews) {
           if (next.some((r) => r.id === item.id)) badFile();
           next.push(restoreInterview(item));
+          await validateCodingArchive(next.at(-1), goal);
         }
         chosen = next.find((r) => r.id === doc.active);
         if (!chosen) badFile();
@@ -722,10 +875,12 @@ export function createStudy({
       }
       const old = records;
       records = next;
+      study.epoch++;
       records.forEach(listen);
       Object.assign(study, {
+        id: doc.id || "urn:uuid:" + makeId(),
         title: doc.title,
-        question: doc.question,
+        goal,
         guide: doc.guide,
       });
       touch();
@@ -762,6 +917,8 @@ function field(title, input) {
   return label;
 }
 function summarize(node, record) {
+  if (node.skillId === "review" && node.status === "ready" && node.from)
+    return "View";
   if (!node.from) return "Needs an input";
   if (node.status === "running") return "Running";
   if (node.status === "error") return "Check brick · " + node.message;
@@ -910,8 +1067,22 @@ export function materialDialog(host, study, existing) {
   files.type = "file";
   files.multiple = true;
   files.accept = "audio/*,video/*,.vtt,.txt,.webm,.mp4,.wav,.m4a,.mp3,.mov";
+  const documents = make("input");
+  documents.type = "file";
+  documents.multiple = true;
   const text = make("textarea");
   text.rows = 3;
+  const previous = make("select");
+  const versions = existing ? transcriptVersions(target) : new Map();
+  previous.append(new Option("New transcript", ""));
+  for (const [id, artifact] of versions) {
+    previous.append(
+      new Option(
+        "Revise “" + artifact.label + "” (version " + previous.length + ")",
+        id,
+      ),
+    );
+  }
   const pair = make("input");
   pair.type = "checkbox";
   const pairing = make("label", "", "study-pair");
@@ -939,12 +1110,14 @@ export function materialDialog(host, study, existing) {
     make(
       "p",
       existing
-        ? "Add a recording or transcript to this interview."
+        ? "Add interview material or keep a reference file with this interview."
         : "Add your material now or leave this interview empty for later.",
     ),
     field("Recording or transcript files", files),
     field("Or paste a transcript", text),
+    ...(versions.size ? [field("Transcript version", previous)] : []),
     pairing,
+    field("Supporting files (slides, PDFs or field notes)", documents),
     error,
     actions,
   );
@@ -970,6 +1143,19 @@ export function materialDialog(host, study, existing) {
       if (text.value.trim()) inputs.push(fromText(text.value));
       for (const file of files.files)
         inputs.push(await loadFile(file, { signal: controller.signal }));
+      if (previous.value) {
+        const supplied = inputs.filter((s) => s.type === transcriptType);
+        if (supplied.length !== 1)
+          throw new Error(
+            "Choose one transcript file or paste its revised words.",
+          );
+        const index = inputs.indexOf(supplied[0]);
+        inputs[index] = revisedTranscript(
+          supplied[0],
+          versions.get(previous.value),
+        );
+      }
+      for (const file of documents.files) inputs.push(supportingFile(file));
       controller.signal.throwIfAborted();
       if (existing && target !== study.active)
         throw new Error(
@@ -1000,7 +1186,7 @@ export function materialDialog(host, study, existing) {
   dialog.showModal();
 }
 
-export function mountStudy(host, study) {
+export function mountStudy(host, study, { openDetails = false } = {}) {
   host.classList.add("study-panel");
   const bar = make("div", "", "study-bar"),
     summary = make("div", "", "study-summary");
@@ -1016,20 +1202,20 @@ export function mountStudy(host, study) {
   });
   const details = make("section", "", "study-details");
   details.id = "study-details";
-  details.hidden = true;
+  details.hidden = !openDetails;
   more.setAttribute("aria-controls", details.id);
   more.setAttribute("aria-expanded", "false");
   const add = control("Add interview", () =>
     materialDialog(host, study, false),
   );
   const buttons = make("div", "", "study-actions");
-  buttons.append(active, add, more);
+  buttons.append(active, add);
+  if (!openDetails) buttons.append(more);
   bar.append(summary, buttons);
   const form = make("div", "", "study-fields");
   const fields = {};
   for (const [key, label, multiline] of [
     ["title", "Study name"],
-    ["question", "Research question", true],
     ["guide", "Interview guide", true],
     ["name", "Interview name"],
     ["phase", "Interview phase"],
@@ -1054,7 +1240,6 @@ export function mountStudy(host, study) {
   interviewFields.append(make("legend", "Current interview"));
   for (const [key, label] of [
     ["title", "Study name"],
-    ["question", "Research question"],
     ["guide", "Interview guide"],
   ])
     projectFields.append(field(label, fields[key]));
@@ -1067,7 +1252,9 @@ export function mountStudy(host, study) {
   const material = control("Add material", () =>
     materialDialog(host, study, true),
   );
-  interviewFields.append(material);
+  const documents = make("section");
+  documents.setAttribute("aria-label", "Supporting files");
+  interviewFields.append(material, documents);
   form.append(projectFields, interviewFields);
   const matrix = make("div", "", "study-matrix");
   matrix.tabIndex = 0;
@@ -1076,7 +1263,7 @@ export function mountStudy(host, study) {
   const boardHeading = make("h3", "Compare interviews");
   const footer = make("div", "", "study-files"),
     status = make("p", "", "study-status");
-  const save = control("Save study", async () => {
+  const save = control("Export study ZIP", async () => {
     save.disabled = true;
     const version = study.revision;
     try {
@@ -1084,12 +1271,16 @@ export function mountStudy(host, study) {
         url = URL.createObjectURL(blob),
         a = make("a");
       a.href = url;
-      a.download = (safeName(study.title) || "interviews") + ".brickbox.zip";
+      a.download =
+        (study.title
+          .trim()
+          .replace(/[^a-zA-Z0-9._-]+/g, "-")
+          .slice(0, 100) || "interviews") + ".brickbox.zip";
       host.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      study.markSaved(version);
+      if (!study.storage) study.markSaved(version);
       message.textContent = "Study downloaded.";
     } catch (e) {
       message.textContent = e.message;
@@ -1101,7 +1292,7 @@ export function mountStudy(host, study) {
   picker.type = "file";
   picker.accept = ".zip,application/zip";
   picker.hidden = true;
-  const open = control("Open study", () => picker.click());
+  const open = control("Import study ZIP", () => picker.click());
   const message = make("p", "", "study-message");
   message.setAttribute("role", "status");
   picker.addEventListener("change", async () => {
@@ -1109,9 +1300,9 @@ export function mountStudy(host, study) {
     picker.value = "";
     if (
       !file ||
-      (study.dirty &&
+      (study.interviews.length &&
         !confirm(
-          "Open another study and discard your unsaved changes? Cancel to save a copy first.",
+          "Replace the current study on this device with the imported study? Export the current study first to keep a separate copy.",
         ))
     )
       return;
@@ -1125,12 +1316,31 @@ export function mountStudy(host, study) {
       open.disabled = false;
     }
   });
+  const clear = control("Clear study from this device", async () => {
+    if (
+      !confirm(
+        "Delete this device’s saved study, including its recordings, files, notes and results? An empty interview will replace it. Exported ZIP files stay on your device.",
+      )
+    )
+      return;
+    clear.disabled = true;
+    try {
+      await study.clearLocal();
+      message.textContent =
+        "Local study cleared. A new, empty interview is open.";
+    } catch (error) {
+      message.textContent =
+        error.message || "The local study could not be cleared.";
+    } finally {
+      clear.disabled = false;
+    }
+  });
   const saveBar = make("div", "", "study-actions");
-  saveBar.append(save, open, picker);
+  saveBar.append(save, open, picker, clear);
   footer.append(
     make(
       "p",
-      "Save a ZIP to keep the study, its recordings and its results on your device.",
+      "Export a copy with your materials and results to open on another device.",
     ),
     saveBar,
     status,
@@ -1147,6 +1357,8 @@ export function mountStudy(host, study) {
     }
   });
   let listKey = "",
+    documentKey = "",
+    documentInterview,
     matrixKey = "";
   function render() {
     const record = study.active,
@@ -1168,7 +1380,30 @@ export function mountStudy(host, study) {
     active.value = record?.id || "";
     active.disabled = !record;
     material.disabled = !record;
+    clear.hidden = typeof study.clearLocal !== "function";
     if (details.hidden) return;
+    const files = [...(record?.kit.sources.values() || [])].filter(
+      isSupportingFile,
+    );
+    const ids = files.map((f) => f.id).join("/");
+    if (documentInterview !== record || documentKey !== ids) {
+      documentInterview = record;
+      documentKey = ids;
+      documents.hidden = !files.length;
+      documents.replaceChildren();
+      if (files.length) {
+        documents.append(make("h3", "Supporting files"));
+        for (const file of files) {
+          const row = make("p");
+          row.append(
+            control("Download " + file.value.name, () =>
+              downloadSupportingFile(file),
+            ),
+          );
+          documents.append(row);
+        }
+      }
+    }
     for (const [key, input] of Object.entries(fields)) {
       const owner = ["title", "question", "guide"].includes(key)
         ? study
@@ -1183,10 +1418,12 @@ export function mountStudy(host, study) {
       drawOverview(matrix, model);
       matrixKey = key2;
     }
-    status.textContent = study.dirty ? "Unsaved changes" : "No unsaved changes";
+    status.textContent =
+      study.storage?.message ||
+      (study.dirty ? "Unsaved changes" : "No unsaved changes");
   }
   const leave = (e) => {
-    if (study.dirty) {
+    if (study.dirty || ["saving", "conflict"].includes(study.storage?.state)) {
       e.preventDefault();
       e.returnValue = "";
     }

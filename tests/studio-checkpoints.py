@@ -29,11 +29,12 @@ def exercise(page):
         modal.get_by_role("button", name="Approve and continue", exact=True).click()
 
     # Each output is checked once. A rejected split cannot feed question review.
-    split.locator(".block").click()
-    modal.get_by_label("Check before continuing").check()
-    page.locator("#close").click()
+    split.get_by_role("switch", name="Check before continuing after Split speaker turns").check()
     run.click()
     expect(modal.get_by_text("How did you find your train?", exact=True)).to_be_visible()
+    expect(modal.locator("#dialog-body > :first-child > :first-child")).to_have_text("Brickbox · turn parser")
+    expect(modal.locator("#dialog-body > :first-child > :nth-child(2)")).to_have_js_property("tagName", "DETAILS")
+    expect(modal.get_by_role("switch")).to_have_count(0)
     expect(questions.locator(".node-status")).to_have_text("Waiting for check")
     page.locator("#close").click()
     expect(run).to_have_text("Check result")
@@ -47,16 +48,19 @@ def exercise(page):
 
     # A pending result gate is tied to the artifact in the file, even after
     # closing the page loses the in-memory runner and its pause position.
-    page.get_by_role("button", name="Study details").click()
+    page.locator("#open-study").click()
     with page.expect_download() as downloaded:
-        page.get_by_role("button", name="Save study", exact=True).click()
+        page.get_by_role("button", name="Export study ZIP", exact=True).click()
     archive = downloaded.value.path()
     page.reload()
-    page.get_by_role("button", name="Study details").click()
+    page.locator("#open-study").click()
+    page.once("dialog", lambda prompt: prompt.accept())
     with page.expect_file_chooser() as picker:
-        page.get_by_role("button", name="Open study", exact=True).click()
+        page.get_by_role("button", name="Import study ZIP", exact=True).click()
     picker.value.set_files(archive)
     expect(page.get_by_text("Study opened.", exact=True)).to_be_visible()
+    if page.locator("#workspace-dialog").is_visible():
+        page.keyboard.press("Escape")
     expect(run).to_have_text("Check result")
     run.click()
     approve()
@@ -78,12 +82,11 @@ def exercise(page):
     run.click()
     modal.get_by_label("Turn to keep", exact=True).select_option("1")
     modal.get_by_role("button", name="Keep turn and continue").click()
-    modal.get_by_role("button", name="Open coding sheet").click()
     modal.get_by_role("button", name="Use whole turn").click()
     modal.get_by_label("Code label", exact=True).fill("Route finding")
     modal.get_by_role("button", name="Finish coding").click()
     expect(run).to_have_text("Kit finished")
-    expect(page.locator(".node-status", has_text="Done")).to_have_count(4)
+    expect(page.locator('.brick-line[data-skill-id="export-csv"]').locator(".node-status")).to_have_text("Done")
     expect(split.locator(".node-status")).to_have_text("Checked")
 
     # The unmodified, bundled Whisper adapter must stop at its default review
@@ -94,17 +97,17 @@ def exercise(page):
     expect(modal.get_by_role("heading", name="Load the tools?")).to_be_visible()
     modal.get_by_role("button", name="Load and run", exact=True).click()
     expect(modal.get_by_role("button", name="Approve and continue")).to_be_visible(timeout=120_000)
-    expect(modal.get_by_label("Check before continuing")).to_be_checked()
+    expect(page.locator('.brick-line[data-skill-id="transcribe"] input[role="switch"]')).to_be_checked()
     expect(modal.locator("studio-artifact-view")).to_be_visible()
     modal.get_by_text("Listen to the source recording").click()
     expect(modal.locator("video")).to_be_visible()
-    generated_turns = page.locator(".brick-line").filter(has_text="From Transcribe speech")
+    generated_turns = page.locator('.brick-line[data-skill-id="turns"]').last
     expect(generated_turns.locator(".node-status")).to_have_text("Waiting for check")
     approve()
     expect(generated_turns.locator(".node-status")).to_have_text("Done")
     expect(run).to_be_disabled()
     # The result remains accessible from the brick once review is over.
-    page.locator(".brick-line").filter(has_text="From Take out the sound").locator(".block").click()
+    page.locator('.brick-line[data-skill-id="transcribe"]').locator(".block").click()
     expect(modal.locator("studio-artifact-view")).to_be_visible()
     expect(modal.get_by_role("button", name="Approve and continue")).to_have_count(0)
 

@@ -1,8 +1,12 @@
+import { isCodeSuggestions } from "./skills/propose-codes/skill.js";
 import manifest from "./catalog.json" with { type: "json" };
 
 // The type is the meaning of the material. The payload is how this runtime carries it.
 export const namespace = "https://bedrock-toolkit.github.io/studio/studio/vocab#";
 const meanings = {
+  SupportingFile: "Supporting file",
+  SpeakerAttributions: "Speaker labels",
+  CodeSuggestions: "Suggested codes",
   InterviewRecording: "Interview recording",
   InterviewVideo: "Interview video",
   AudioRecording: "Audio recording",
@@ -88,6 +92,14 @@ function annotation(item) {
   );
 }
 const formats = {
+  SupportingFile: v => v.blob instanceof Blob && named(v.name) && named(v.mediaType) &&
+    Number.isSafeInteger(v.size) && v.size === v.blob.size,
+  CodeSuggestions: isCodeSuggestions,
+  SpeakerAttributions: v => named(v.sourceId) && arrayOf(v.attributions, row =>
+    row && Number.isInteger(row.turnIndex) && row.turnIndex >= 0 && named(row.speaker) &&
+    validTimes(row) && row.target?.source === v.sourceId &&
+    row.target?.selector?.value === row.turnIndex),
+
   InterviewReview: (v) =>
     named(v.sourceId) &&
     (v.title == null || typeof v.title === "string") &&
@@ -228,6 +240,7 @@ export async function readMethod(skillId) {
 export function createStudio() {
   const sources = new Map();
   const nodes = [];
+  const history = new Map();
   const listeners = new Set();
   let active;
   const emit = () => listeners.forEach((callback) => callback());
@@ -293,7 +306,33 @@ export function createStudio() {
     emit();
     return changed;
   }
+  function preserve(item) {
+    if (!item.output) return;
+    const artifact = item.output;
+    history.set(artifact.id, {
+      id: artifact.id, nodeId: item.id, skillId: item.skillId,
+      label: method(item.skillId).label, fromId: artifact.provenance["prov:wasDerivedFrom"]["@id"],
+      artifact,
+    });
+  }
+  function restoreHistory(entries) {
+    if (!Array.isArray(entries)) throw new Error("The earlier layers could not be opened.");
+    const restored = new Map();
+    for (const entry of entries) {
+      if (!entry || !methods.has(entry.skillId) || !named(entry.id) || !named(entry.nodeId) ||
+          !named(entry.fromId) || !named(entry.label) || restored.has(entry.id) ||
+          entry.artifact?.type !== method(entry.skillId).output || entry.id !== entry.artifact?.id ||
+          entry.id !== entry.artifact?.provenance?.["@id"] ||
+          entry.fromId !== entry.artifact?.provenance?.["prov:wasDerivedFrom"]?.["@id"] ||
+          nodes.some(n => n.output?.id === entry.id)) throw new Error("An earlier layer has an invalid source.");
+      checkArtifact(entry.artifact);
+      restored.set(entry.id, entry);
+    }
+    history.clear();
+    restored.forEach((value,key) => history.set(key,value));
+  }
   function clear(item) {
+    preserve(item);
     Object.assign(item, {
       status: "ready",
       fraction: null,
@@ -310,6 +349,7 @@ export function createStudio() {
   }
   function reset() {
     cancel(false);
+    for (const item of nodes) preserve(item);
     nodes.length = 0;
     emit();
   }
@@ -334,6 +374,7 @@ export function createStudio() {
     for (const item of items) insertSource(next, item);
     cancel(false);
     nodes.length = 0;
+    history.clear();
     sources.clear();
     next.forEach((v, k) => sources.set(k, v));
     emit();
@@ -352,7 +393,7 @@ export function createStudio() {
   function remove(id) {
     const ids = descendants(id);
     if (active && ids.has(active.item.id)) cancel(false);
-    for (let i = nodes.length - 1; i >= 0; i--) if (ids.has(nodes[i].id)) nodes.splice(i, 1);
+    for (let i = nodes.length - 1; i >= 0; i--) if (ids.has(nodes[i].id)) { preserve(nodes[i]); nodes.splice(i, 1); }
     emit();
   }
   async function run(id, options = {}) {
@@ -402,6 +443,7 @@ export function createStudio() {
   return {
     sources,
     nodes,
+    history, restoreHistory,
     artifact,
     compatible,
     canConnect,
@@ -424,6 +466,7 @@ export function createStudio() {
     dispose() {
       listeners.clear();
       reset();
+      history.clear();
       sources.clear();
     },
   };

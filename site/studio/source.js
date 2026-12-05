@@ -168,6 +168,46 @@ export async function loadFile(file, { signal } = {}) {
   }
 }
 
+export function revisedTranscript(source, previous) {
+  const type = namespace + "InterviewTranscript";
+  if (source?.type !== type || previous?.type !== type || !previous.provenance?.["@id"]) {
+    throw new Error("Choose an earlier transcript and supply its revised words.");
+  }
+  const revised = makeSource("transcript-" + crypto.randomUUID(), "InterviewTranscript", source.label + " (revised)", source.value);
+  revised.provenance["prov:wasRevisionOf"] = { "@id": previous.provenance["@id"] };
+  return revised;
+}
+
+// Supporting files are retained as opaque bytes. A paper, slide deck or field
+// note never enters a transcript or media reader just because of its extension.
+export function supportingFile(file) {
+  if (!(file instanceof Blob) || typeof file.name !== "string" || !file.name.trim()) {
+    throw new Error("Choose a named file from your device.");
+  }
+  return makeSource("file-" + crypto.randomUUID(), "SupportingFile", file.name, {
+    blob: file,
+    name: file.name,
+    mediaType: file.type || "application/octet-stream",
+    size: file.size,
+  });
+}
+
+export function downloadSupportingFile(source) {
+  if (source?.type !== namespace + "SupportingFile" || !(source.value?.blob instanceof Blob)) {
+    throw new Error("Choose a supporting file to download.");
+  }
+  const {blob, name} = source.value;
+  // No document is embedded or navigated to. The download copy carries an inert MIME type.
+  const url = URL.createObjectURL(blob.slice(0, blob.size, "application/octet-stream"));
+  const link = document.createElement("a");
+  link.download = name;
+  link.href = url;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 // The workspace owns imported URLs until their source is replaced or removed.
 export function releaseSource(source) {
   const url = source?.value?.url;

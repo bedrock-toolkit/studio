@@ -1,0 +1,180 @@
+.layer-rail {
+  grid-area: layers;
+  min-width: 0;
+  overflow: clip;
+  border: 1.35px solid var(--ink);
+  border-radius: 0.65rem;
+  background: #fffef9;
+}
+.layer-rail .panel-head {
+  background: #f0f3f5;
+  gap: 0.45rem;
+}
+.layer-rail .panel-head h2 {
+  font-size: clamp(1.16rem, 1.58vw, 1.55rem);
+}
+.layer-rail .count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.layer-body {
+  padding: 0.8rem;
+}
+.layer-group + .layer-group,
+.layer-history {
+  margin-top: 1rem;
+}
+.layer-group h3,
+.layer-history > summary {
+  color: #424a41;
+  font: 730 0.89rem/1.3 var(--body);
+  margin: 0 0 0.45rem;
+}
+.layer-items {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.layer-card {
+  overflow: clip;
+  border: 1px solid #adb4a6;
+  border-radius: 0.4rem;
+  background: #fffef9;
+}
+.layer-card[open] {
+  border-color: #58624e;
+}
+.layer-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+  min-height: 52px;
+  padding: 0.45rem 0.48rem 0.45rem 0.65rem;
+  cursor: pointer;
+}
+.layer-card > summary::-webkit-details-marker {
+  display: none;
+}
+.layer-card > summary:hover,
+.layer-card[open] > summary {
+  background: #f7f7ee;
+}
+.layer-card > summary:focus-visible {
+  outline-offset: -3px;
+}
+.layer-symbol {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0.1rem 0.1rem 0.1rem 0.14rem;
+  border: 1.2px solid #545b4b;
+  border-radius: 0.2rem;
+  background: var(--face);
+  box-shadow:
+    -2px 2px 0 #fffef9,
+    -3px 3px 0 #69725d;
+}
+.layer-symbol svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.layer-caption {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.layer-caption strong {
+  display: block;
+  font: 720 1rem/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+.layer-caption small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  margin-top: 0.2rem;
+}
+.layer-card .layer-chevron {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+.layer-card[open] > summary .layer-chevron {
+  transform: rotate(90deg);
+}
+.layer-actions {
+  border-top: 1px solid #d5dacd;
+  padding: 0.15rem 0.65rem 0.6rem;
+}
+.layer-inspect,
+.layer-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 0.9rem;
+  font-weight: 680;
+}
+.layer-inspect {
+  gap: 0.4rem;
+  border: 0;
+  background: transparent;
+  color: #25378e;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.layer-branch {
+  display: flex;
+  gap: 0.35rem;
+  align-items: flex-end;
+}
+.layer-branch-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.17rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.layer-branch select {
+  font-size: 0.88rem;
+  padding: 0.35rem;
+}
+.layer-add {
+  background: #f4f4e9;
+  border: 1px solid #777e6c;
+  border-radius: 0.3rem;
+  padding: 0.4rem;
+}
+.layer-add:disabled {
+  color: #64695f;
+  background: #f1f1e9;
+}
+.layer-empty {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.layer-history {
+  border-top: 1px solid var(--rule);
+}
+.layer-history > summary {
+  min-height: 44px;
+  padding: 0.75rem 0 0.3rem;
+  cursor: pointer;
+}
+@media (min-width: 1051px) {
+  .layer-rail {
+    position: sticky;
+    top: 0.75rem;
+  }
+  .layer-body {
+    max-height: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}

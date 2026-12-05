@@ -1,5 +1,7 @@
 # Reviewing a study in Brickbox Studio
 
+This record describes the earlier tab-based experiment. The current Studio opens views from bricks and saves work automatically. [Current workbench](layer-workbench.md)
+
 Can a researcher tell what happened in each interview, check a result before using it, and take a finding back to the original words? Studio offers three views of the same study. [Build a kit](https://bedrock-toolkit.github.io/studio/studio/#build) · [Review an interview](https://bedrock-toolkit.github.io/studio/studio/#review) · [See study findings](https://bedrock-toolkit.github.io/studio/studio/#findings)
 
 ## Walk through the station interview

@@ -6,9 +6,9 @@ Bedrock is an experimental toolkit for making research methods reproducible and 
 
 [Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/) to build an interview kit, review its results and code passages in the browser. Choose **Run kit** to try the fictional station interview. Open **Review interview** to play the recording alongside its captions. Keep a note and follow it back to its source from **Study findings**.
 
-Add interviews to the same study, copy a kit and inspect each interview’s results separately. Choose **Study details → Save study** before closing the tab. The download is a standard ZIP containing a readable JSON manifest and the study’s media. **Open study** restores it. Research material stays on the device.
+The workbench saves interviews, results and connections in this browser. In **Study book**, add interview material, copy an existing kit or export a study ZIP to move it to another device. Recordings, transcripts and later analyses stay separate. Open **Available layers** to inspect a result or start another branch from the original material.
 
-[Study workspace, file formats and checks](docs/study-workbench.md) · [First nine browser bricks and their evaluations](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
+[Current workbench and verification](docs/layer-workbench.md) · [Reading a study outside Studio](docs/portable-layers.md) · [Earlier multi-interview experiment](docs/study-workbench.md) · [First nine browser bricks](docs/studio-experiment.md) · [Linked-data vocabulary](site/studio/vocab/)
 
 [Project direction and status](https://github.com/bedrock-toolkit/project) · [First executable skill](https://github.com/bedrock-toolkit/skills) · [Shared principles](https://github.com/bedrock-toolkit/skills/blob/main/docs/principles.md) · [Experiments](https://github.com/bedrock-toolkit/skills/blob/main/docs/experiments.md)
 

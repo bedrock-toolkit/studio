@@ -66,6 +66,7 @@
 }
 .study-fields fieldset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.6rem;
   border: 0;
@@ -104,6 +105,11 @@
 }
 .study-fields .study-action {
   justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.study-files > .study-actions {
+  flex-wrap: wrap;
 }
 .study-matrix {
   max-width: 100%;

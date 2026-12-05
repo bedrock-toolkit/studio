@@ -1,19 +1,34 @@
+import { createSectionBoard } from "./sections-ui.js";
+import { approvedGoal, mountGoalEditor } from "./goal.js";
+import { createSpeakerEditor } from "./speaker-ui.js";
+import {
+  createProposalEditor,
+  createProposalReview,
+  createProposalSummary,
+} from "./agent-coding-ui.js";
 import { createCodingEditor } from "./coding-ui.js";
 import { accepts, catalog, createStudio, readMethod, typeLabel } from "./engine.js";
-import { fromText, loadFile, loadSample, releaseSource } from "./source.js";
+import { fromText, loadFile, loadSample, releaseSource, downloadSupportingFile } from "./source.js";
 
 import { createStudy, mountStudy, materialDialog } from "./study.js";
 import { groupShelf } from "./shelf-ui.js";
 import { setupConnections } from "./connections.js";
-import { renderArtifact, renderReview } from "./views.js";
+import { renderArtifact } from "./views.js";
 import { renderFindings } from "./findings.js";
+import { openLocalStudy } from "./local-study.js";
+import {
+  createWorkspaceWindow,
+  createViewEditor,
+  defaultPresentation,
+  readPresentation,
+} from "./workspace-bricks.js";
+import { createLayersRail } from "./layers-ui.js";
 
 let kit = createStudio();
 let unsubscribeKit;
 let checks = new Map(),
   approvals = new Map();
-let activePane = "build";
-let workspaceKey = "";
+
 const methods = new Map(catalog.map((method) => [method.id, method]));
 const $ = (id) => document.getElementById(id);
 const svgNS = "http://www.w3.org/2000/svg";
@@ -120,7 +135,7 @@ function headline() {
 
 function methodDetails(method) {
   const details = el("details", "details");
-  const summary = el("summary", "", "How it works");
+  const summary = el("summary", "", "Methodology");
   const body = el("div", "method-body");
   details.append(summary, body);
   details.addEventListener("toggle", async () => {
@@ -161,7 +176,7 @@ function focusResults(id) {
   if (id) selected = id;
   comparison = null;
   renderResults(true);
-  $("results").focus();
+  openResultsDesk();
 }
 
 function methodPaths(target) {
@@ -199,22 +214,22 @@ function addDialog(method) {
   if (busy()) return;
   const paths = methodPaths(method);
   const intro = el("p", "", method.description);
-  const details = methodDetails(method);
+  const credit = brickIntroduction(method.tool, methodDetails(method));
   const loose = () => {
     const id = kit.add(method.id);
     closeDialog();
-    announce(method.label + " added. Open the brick to connect an input.");
+    announce(method.label + " added. Choose Connect input on the workbench.");
     document.querySelector('[data-node="' + CSS.escape(id) + '"] .block')?.focus();
   };
   if (!paths.length) {
     const inputs = method.inputs.map(typeLabel).join(" or ");
     openDialog(
       method.label,
+      credit,
       intro,
       el("p", "notice", "This brick needs " + inputs.toLowerCase() + ". You can connect it later."),
       action("Add without an input", "button primary", loose),
       action("Change material", "plain", sourceDialog),
-      details,
     );
     return;
   }
@@ -246,7 +261,7 @@ function addDialog(method) {
     },
     "plus",
   );
-  const children = [intro, field("Connect to", select), route];
+  const children = [credit, intro, field("Connect to", select), route];
   if (method.downloadMB)
     children.push(
       el(
@@ -255,13 +270,7 @@ function addDialog(method) {
         "Running this brick may need a tool download. You choose whether to load it.",
       ),
     );
-  openDialog(
-    method.label,
-    ...children,
-    add,
-    action("Add without an input", "plain", loose),
-    details,
-  );
+  openDialog(method.label, ...children, add, action("Add without an input", "plain", loose));
 }
 
 function drawShelf() {
@@ -284,19 +293,18 @@ function drawShelf() {
 
 function createBlock(node) {
   const method = methodFor(node);
+  const title = method.interface ? viewDefinition(node).name : method.label;
   const row = el("div", "brick-line");
   row.dataset.node = node.id;
   row.setAttribute("role", "listitem");
+  row.dataset.skillId = method.id;
   const button = action("", "block", () => nodeDialog(node.id));
   button.dataset.color = method.color;
   button.draggable = true;
-  button.setAttribute("aria-label", method.label + ", brick details");
+  button.setAttribute("aria-label", title + ", brick details");
   const fill = el("span", "block-progress");
   const copy = el("span", "block-copy");
-  copy.append(
-    el("strong", "", method.label),
-    el("small", "", node.from ? "From " + labelOf(node.from) : "Choose an input"),
-  );
+  copy.append(el("strong", "", title), el("small", "", method.tool || typeLabel(method.output)));
   button.replaceChildren(
     fill,
     el("i", "peg"),
@@ -307,6 +315,56 @@ function createBlock(node) {
     el("span", "drop-chip"),
   );
   row.append(button, el("span", "node-status"));
+  if (!method.interface) {
+    const label = el("label", "board-check");
+    const toggle = el("input");
+    toggle.type = "checkbox";
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", "Check before continuing after " + method.label);
+    toggle.checked = wantsCheck(node);
+    toggle.addEventListener("change", () => {
+      checks.set(node.id, toggle.checked);
+      study.touch();
+      render();
+    });
+    label.append(toggle, el("span", "", "Check"));
+    label.title = "Check before continuing";
+    const rerun = action(
+      "",
+      "brick-rerun",
+      () => {
+        const job = pauseForCurrentKit();
+        runDialog(
+          job?.at === node.id ? job.ids.map(nodeById) : dependencyList(node.id),
+          job?.compareTo,
+          node.id,
+        );
+      },
+      "change",
+    );
+    rerun.setAttribute("aria-label", "Run " + method.label + " again");
+    rerun.title = "Run " + method.label + " again";
+    rerun.hidden = !node.output;
+    row.append(label, rerun);
+  }
+  if (!node.from) row.append(connections.inputControl(node));
+  const remove = action("×", "brick-remove", () => {
+    const count = kit.descendants(node.id).size;
+    if (count === 1) return removeNode(node.id);
+    openDialog(
+      "Remove this branch?",
+      el(
+        "p",
+        "",
+        "This removes the connected bricks from the workbench. Their finished results stay in Earlier versions.",
+      ),
+      action("Remove " + plural(count, "brick"), "button", () => removeNode(node.id)),
+      action("Keep branch", "plain", closeDialog),
+    );
+  });
+  remove.setAttribute("aria-label", "Remove " + title);
+  remove.title = "Remove " + title;
+  row.append(remove);
   return row;
 }
 
@@ -328,6 +386,7 @@ function drawWires() {
     layout.set(row.dataset.node, row.querySelector(".block").getBoundingClientRect());
   wires.setAttribute("viewBox", "0 0 " + area.width + " " + area.height);
   wires.replaceChildren();
+  const controls = [];
   const source = document.querySelector(".source-row").getBoundingClientRect();
   for (const node of kit.nodes) {
     const to = layout.get(node.id);
@@ -355,6 +414,7 @@ function drawWires() {
         `M ${sourceX} ${sourceY} V ${bendY} H ${left} V ${targetY - 5} Q ${left} ${targetY} ${left + 5} ${targetY} H ${targetX - 1}`,
       );
     }
+    controls.push({ node, x: targetX, y: targetY, path: path.getAttribute("d") });
     path.setAttribute("class", "wire");
     wires.append(path);
     if (node.status === "running") {
@@ -367,6 +427,7 @@ function drawWires() {
     arrow.setAttribute("class", "wire");
     wires.append(arrow);
   }
+  connections.drawWireControls(controls);
 }
 
 function time(seconds) {
@@ -382,7 +443,7 @@ function choiceFor(node) {
 }
 
 function wantsCheck(node) {
-  return checks.get(node.id) ?? node.skillId === "transcribe";
+  return !methodFor(node).interface && (checks.get(node.id) ?? node.skillId === "transcribe");
 }
 
 function awaitsReview(node) {
@@ -438,20 +499,36 @@ function decisionHistory(node) {
   return details;
 }
 
+const choiceLabels = {
+  quotes: "Choose a turn",
+  "code-passages": "Code passages",
+  "label-speakers": "Label speakers",
+  "propose-codes": "Request suggestions",
+  "review-codes": "Review suggestions",
+};
+
 function needsChoice(node) {
   const input = kit.artifact(node.from);
   if (!input || node.output || pendingAncestor(node)) return false;
   const choice = choiceFor(node);
-  return (
-    (node.skillId === "quotes" && input.value.turns?.length && !Number.isInteger(choice?.index)) ||
-    (node.skillId === "code-passages" && !Array.isArray(choice?.annotations))
-  );
+  switch (node.skillId) {
+    case "quotes":
+      return !!input.value.turns?.length && !Number.isInteger(choice?.index);
+    case "code-passages":
+      return !Array.isArray(choice?.annotations);
+    case "label-speakers":
+      return !Array.isArray(choice?.assignments);
+    case "propose-codes":
+      return !choice?.response;
+    case "review-codes":
+      return !Array.isArray(choice?.decisions) || choice.proposalId !== identity(input);
+    default:
+      return false;
+  }
 }
 
 function choiceMessage(node) {
-  return node.skillId === "code-passages"
-    ? "Choose passages and give them codes, then continue."
-    : "Choose the turn you want to keep, then continue.";
+  return choiceLabels[node.skillId] + " to continue.";
 }
 
 function graphSignature() {
@@ -465,6 +542,7 @@ function pauseForCurrentKit() {
 }
 
 function stepStatus(node) {
+  if (methodFor(node).interface) return "Open view";
   if (node.status === "running")
     return node.fraction === null ? "Running…" : Math.round(node.fraction * 100) + "%";
   if (!node.from) return "Connect input";
@@ -472,7 +550,7 @@ function stepStatus(node) {
   if (awaitsReview(node)) return "Check result";
   if (node.output) return approvals.get(node.id) === node.output.id ? "Checked" : "Done";
   if (pendingAncestor(node)) return "Waiting for check";
-  if (needsChoice(node)) return node.skillId === "quotes" ? "Choose a turn" : "Code passages";
+  if (needsChoice(node)) return choiceLabels[node.skillId];
   if (!kit.isAttached(node.id)) return "Missing connection";
   return kit.artifact(node.from) ? "Ready" : "Not run yet";
 }
@@ -511,25 +589,42 @@ function render() {
           ? "Video"
           : isType(s, "InterviewTranscript")
             ? "Supplied transcript"
-            : "Audio",
+            : isType(s, "SupportingFile")
+              ? "Supporting file"
+              : "Audio",
       )
       .join(" + ");
     $("source-icon").replaceChildren(preview);
     $("flow").replaceChildren(...boardRows());
-    if (!kit.nodes.length)
+    if (!kit.nodes.length && !study.active?.view.sectionNames?.length)
       $("flow").append(
         el("p", "flow-empty", "Your workbench is empty. Choose a tool from the brick shelf."),
       );
   }
+  $("add-section").disabled = busy();
   $("brick-count").textContent = plural(kit.nodes.length, "brick");
   const active = kit.nodes.find((n) => n.status === "running");
   for (const row of $("flow").querySelectorAll(".brick-line")) {
     const node = nodeById(row.dataset.node);
     const block = row.querySelector(".block");
     const value = stepStatus(node);
-    const attention = !node.from || awaitsReview(node) || needsChoice(node);
+    const method = methodFor(node);
+    const attention = !method.interface && (!node.from || awaitsReview(node) || needsChoice(node));
+    const toggle = row.querySelector(".board-check input");
+    if (toggle) {
+      toggle.checked = wantsCheck(node);
+      toggle.disabled = busy();
+    }
+    const rerun = row.querySelector(".brick-rerun");
+    if (rerun) {
+      rerun.hidden = !node.output;
+      rerun.disabled = busy();
+    }
+    for (const control of row.querySelectorAll(".brick-remove,.brick-connect"))
+      control.disabled = busy();
     block.dataset.state = attention ? "attention" : node.status;
-    block.setAttribute("aria-label", methodFor(node).label + ", " + value + ", brick details");
+    const title = method.interface ? viewDefinition(node).name : method.label;
+    block.setAttribute("aria-label", title + ", " + value);
     const fill = row.querySelector(".block-progress");
     fill.classList.toggle("indeterminate", node.status === "running" && node.fraction === null);
     fill.style.setProperty("--progress", node.status === "running" ? node.fraction || 0 : 0);
@@ -545,8 +640,9 @@ function render() {
   const run = $("run");
   const waiting = pauseForCurrentKit();
   const review = kit.nodes.find(awaitsReview);
-  const loose = kit.nodes.find((n) => !n.from);
-  const finished = kit.nodes.length && kit.nodes.every((n) => n.output);
+  const process = kit.nodes.filter((n) => !methodFor(n).interface);
+  const loose = process.find((n) => !n.from);
+  const finished = process.length && process.every((n) => n.output);
   const runLabel = queue
     ? "Stop run"
     : waiting
@@ -558,7 +654,7 @@ function render() {
           : finished
             ? "Kit finished"
             : "Run kit";
-  run.disabled = !kit.nodes.length || !!loading || runLabel === "Kit finished";
+  run.disabled = !process.length || !!loading || runLabel === "Kit finished";
   if (run.dataset.label !== runLabel) {
     run.dataset.label = runLabel;
     run.replaceChildren(icon(queue ? "stop" : "play"), document.createTextNode(runLabel));
@@ -573,6 +669,7 @@ function render() {
     scheduleWires();
   }
   renderResults();
+  refreshWorkspace();
 }
 
 function dependencyList(id) {
@@ -580,10 +677,12 @@ function dependencyList(id) {
 }
 
 function runDialog(nodes, compareTo, forceId) {
-  if (busy() || !nodes.length) return;
+  if (busy()) return;
+  const targets = nodes.filter((n) => !methodFor(n).interface);
+  if (!targets.length) return;
   let ordered;
   try {
-    ordered = kit.ordered(nodes);
+    ordered = kit.ordered(targets);
   } catch (error) {
     announce(error.message);
     return;
@@ -648,12 +747,12 @@ async function execute(job) {
     selected = job.compareTo || last;
     comparison = job.compareTo ? last : null;
     announce(
-      kit.nodes.every((n) => n.output)
+      kit.nodes.every((n) => methodFor(n).interface || n.output)
         ? "Finished. Your results are ready."
         : "Brick finished. Run the kit to continue.",
     );
     renderResults(true);
-    $("results").focus();
+    if (job.compareTo) openResultsDesk();
   } catch (error) {
     if (queue === job) announce(error.message || "This run stopped. Open the brick to try again.");
   } finally {
@@ -669,11 +768,11 @@ function stopRun() {
   render();
 }
 
-function resumeAfterChoice(job, id) {
+function resumeAfterChoice(job, id, wholeKit = false) {
   closeDialog();
   render();
   if (job?.at === id && job.owner === kit) execute(job);
-  else runDialog(kit.nodes);
+  else runDialog(wholeKit ? kit.nodes : dependencyList(id));
 }
 
 function primaryAction() {
@@ -681,33 +780,118 @@ function primaryAction() {
   const waiting = pauseForCurrentKit();
   const next = waiting
     ? nodeById(waiting.at)
-    : kit.nodes.find(awaitsReview) || kit.nodes.find((n) => !n.from);
-  if (next) nodeDialog(next.id);
+    : kit.nodes.find(awaitsReview) || kit.nodes.find((n) => !n.from && !methodFor(n).interface);
+  if (next && !next.from)
+    document.querySelector('[data-node="' + CSS.escape(next.id) + '"] .brick-connect')?.click();
+  else if (next) nodeDialog(next.id);
   else runDialog(kit.nodes);
 }
 
-function codingDialog(node) {
-  const input = kit.artifact(node.from);
-  if (!input || busy()) return;
+function inputEditor(node, input) {
   const job = pauseForCurrentKit();
-  const editor = createCodingEditor(input, {
-    annotations: choiceFor(node)?.annotations || [],
-    onSave(annotations) {
-      if (node.output) kit.invalidate(node.id);
-      settings.set(node.id, { annotations, inputId: input.id });
-      study.touch();
-      resumeAfterChoice(job, node.id);
-    },
-    onCancel: () => nodeDialog(node.id),
-  });
-  openDialog("Code passages", editor);
+  const saved = choiceFor(node) || {};
+  function finish(options) {
+    if (node.output) kit.invalidate(node.id);
+    settings.set(node.id, { ...options, inputId: input.id });
+    study.touch();
+    resumeAfterChoice(job, node.id);
+  }
+  switch (node.skillId) {
+    case "code-passages":
+      return createCodingEditor(input, {
+        annotations: saved.annotations,
+        artifacts: allArtifacts(),
+        titleFor: layerName,
+        onSave: (annotations) => finish({ annotations }),
+        onCancel: closeDialog,
+      });
+    case "label-speakers":
+      return createSpeakerEditor(input, {
+        assignments: saved.assignments,
+        artifacts: allArtifacts(),
+        titleFor: layerName,
+        onSave: (assignments) => finish({ sourceId: identity(input), assignments }),
+        onCancel: closeDialog,
+      });
+    case "propose-codes": {
+      if (node.output) {
+        const panel = createProposalSummary(node.output);
+        panel.append(
+          action("Start another request", "button", () => {
+            const next = kit.add("propose-codes", node.from);
+            nodeDialog(next);
+          }),
+        );
+        return panel;
+      }
+      const goal = approvedGoal(study);
+      const panel = createProposalEditor(input, {
+        goal,
+        initial: saved,
+        onRequest(options) {
+          settings.set(node.id, { ...options, inputId: input.id });
+          study.touch();
+        },
+        onSave: finish,
+        onCancel: closeDialog,
+      });
+      if (!goal)
+        panel.append(
+          action("Open research goal", "button", () => {
+            closeDialog();
+            $("open-goal").click();
+          }),
+        );
+      else if (saved.goal && saved.goal.id !== goal.id)
+        panel.append(
+          action("Start with goal v" + goal.version, "button", () => {
+            settings.delete(node.id);
+            study.touch();
+            nodeDialog(node.id);
+          }),
+        );
+      return panel;
+    }
+    case "review-codes":
+      return createProposalReview(input, {
+        initial: saved.draftReview || saved,
+        source: allArtifacts().find(
+          (a) => isType(a, "SpeakerTurns") && identity(a) === input.value.sourceId,
+        ),
+        onDraft(draftReview) {
+          settings.set(node.id, { ...saved, draftReview, inputId: input.id });
+          study.touch();
+        },
+        onSave: finish,
+        onCancel: closeDialog,
+      });
+    default:
+      return null;
+  }
+}
+
+function openBrickDialog(node, ...content) {
+  const method = methodFor(node);
+  openDialog(
+    method.label,
+    brickIntroduction(method.tool || method.label, methodDetails(method)),
+    ...content,
+  );
 }
 
 function nodeDialog(id) {
   const node = nodeById(id);
   if (!node) return;
   const method = methodFor(node);
-  const children = [];
+  if (method.interface) return openViewBrick(node);
+  const input = kit.artifact(node.from);
+  const pending = pendingAncestor(node);
+  const interactive = choiceLabels[node.skillId] && node.skillId !== "quotes";
+  const editor =
+    interactive && input && !busy() && !pending && !awaitsReview(node)
+      ? inputEditor(node, input)
+      : null;
+  const children = editor ? [editor] : [];
   if (awaitsReview(node))
     children.push(
       el(
@@ -730,8 +914,27 @@ function nodeDialog(id) {
       children.push(listen);
     }
   }
-  if (node.output) children.push(previewOutput(node), exportActions(node));
-  else children.push(el("p", "", method.description));
+  if (node.output) {
+    if (editor) {
+      if (node.skillId !== "propose-codes") {
+        const previous = el("details", "details");
+        previous.append(el("summary", "", "Current result"), previewOutput(node));
+        children.push(previous);
+      }
+    } else children.push(previewOutput(node));
+  } else if (!editor) {
+    children.push(el("p", "", method.description));
+    if (interactive && !input)
+      children.push(
+        el(
+          "p",
+          "muted",
+          node.from
+            ? "Run the kit to prepare the input from " + labelOf(node.from) + "."
+            : "Connect an input on the workbench to open the editor.",
+        ),
+      );
+  }
   if (node.status === "error") children.push(el("p", "notice", node.message));
   const controls = el("div", "dialog-actions");
   if (!busy()) {
@@ -745,7 +948,7 @@ function nodeDialog(id) {
             recordDecision(node, "approved");
             approvals.set(id, node.output.id);
             study.touch();
-            resumeAfterChoice(job, id);
+            resumeAfterChoice(job, id, true);
           },
           "check",
         ),
@@ -765,19 +968,9 @@ function nodeDialog(id) {
         }),
       );
     }
-    const pending = pendingAncestor(node);
-    const input = kit.artifact(node.from);
     if (pending) {
       controls.append(
         action("Check " + methodFor(pending).label, "button", () => nodeDialog(pending.id)),
-      );
-    } else if (node.skillId === "code-passages" && input) {
-      controls.append(
-        action(
-          node.output ? "Edit codes" : "Open coding sheet",
-          node.output ? "button" : "button primary",
-          () => codingDialog(node),
-        ),
       );
     } else if (node.skillId === "quotes" && input?.value.turns?.length) {
       const pick = el("select");
@@ -810,51 +1003,11 @@ function nodeDialog(id) {
       children.push(field("Turn to keep", pick));
       controls.append(keep);
     }
-    if (node.output)
-      controls.append(
-        action(
-          "Run again",
-          "button",
-          () =>
-            runDialog(
-              job?.at === id ? job.ids.map(nodeById) : dependencyList(id),
-              job?.compareTo,
-              id,
-            ),
-          "play",
-        ),
-      );
-    const check = el("input");
-    check.type = "checkbox";
-    check.checked = wantsCheck(node);
-    check.addEventListener("change", () => {
-      checks.set(id, check.checked);
-      study.touch();
-      render();
-      nodeDialog(id);
-      $("dialog-body").querySelector(".checkpoint-option input")?.focus();
-    });
-    const checkLabel = el("label", "checkpoint-option");
-    checkLabel.append(check, document.createTextNode("Check before continuing"));
     if (controls.childElementCount) children.push(controls);
-    children.push(checkLabel, connections.controls(node), sectionSettings(node));
-    const count = kit.descendants(id).size;
-    children.push(
-      action(count === 1 ? "Remove brick" : "Remove branch", "plain", () => {
-        if (count === 1) return removeNode(id);
-        openDialog(
-          "Remove this branch?",
-          el("p", "", "This also removes the bricks connected after it and their results."),
-          action("Remove " + plural(count, "brick"), "button", () => removeNode(id)),
-          action("Keep branch", "plain", () => nodeDialog(id)),
-        );
-      }),
-    );
   }
   const history = decisionHistory(node);
   if (history) children.push(history);
-  children.push(methodDetails(method));
-  openDialog(method.label, ...children);
+  openBrickDialog(node, ...children);
 }
 
 function removeNode(id) {
@@ -870,6 +1023,13 @@ function removeNode(id) {
 
 function sourcePreview(source) {
   const box = el("div", "source-preview");
+  if (isType(source, "SupportingFile")) {
+    box.append(
+      el("p", "", source.value.mediaType + " · " + source.value.size.toLocaleString() + " bytes"),
+      action("Download original file", "button", () => downloadSupportingFile(source)),
+    );
+    return box;
+  }
   if (typeof source.value.text === "string") {
     const pre = el("pre");
     pre.tabIndex = 0;
@@ -931,7 +1091,7 @@ function sourceDialog() {
       panel.append(
         action("Add material to this interview", "button", () => {
           closeDialog();
-          materialDialog($("study-panel"), study, true);
+          materialDialog(document.body, study, true);
         }),
       );
       return;
@@ -1036,9 +1196,8 @@ function activateInterview(interview) {
   sourceVersion++;
   lastMessage = "";
   selected = comparison = null;
-  graphKey = resultKey = workspaceKey = "";
-  $("review-pane").replaceChildren();
-  $("findings-pane").replaceChildren();
+  graphKey = resultKey = "";
+  if (desk.box.open && !desk.body.contains(studyHost)) desk.close();
   unsubscribeKit = kit.subscribe(() => {
     render();
     refreshWorkspace();
@@ -1122,23 +1281,29 @@ function lineage(node) {
 
 function exportActions(node) {
   const details = el("details", "details");
-  details.append(el("summary", "", "Save result"));
+  details.append(el("summary", "", "Export files"));
   const actions = el("div", "dialog-actions");
-  const items = node.output.value.turns || node.output.value.quotes || node.output.value.questions;
+  const items = isType(node.output, "SpeakerTurns")
+    ? node.output.value.turns
+    : isType(node.output, "QuoteCollection")
+      ? node.output.value.quotes
+      : isType(node.output, "QuestionNotes")
+        ? node.output.value.questions
+        : undefined;
   if (
     items?.length &&
     items.every(
       (part) => Number.isFinite(part.start) && Number.isFinite(part.end) && part.end > part.start,
     )
   ) {
-    const exp = action("Save for ELAN", "button", async () => {
+    const exp = action("Export for ELAN (.eaf)", "button", async () => {
       try {
         const { toElan } = await import("./elan.js");
         const recording = recordingFor(origin(node.id));
         const doc = toElan(node.output, recording?.value?.name);
         downloadFile(node.skillId + ".eaf", "application/xml", doc);
       } catch (e) {
-        const msg = el("p", "notice", e.message || "This result could not be saved.");
+        const msg = el("p", "notice", e.message || "This result could not be exported.");
         msg.setAttribute("role", "alert");
         details.append(msg);
       }
@@ -1147,7 +1312,7 @@ function exportActions(node) {
   }
   if (isType(node.output, "CodedPassages")) {
     actions.append(
-      action("Save coded passages (.jsonld)", "button", () =>
+      action("Export coded passages (.jsonld)", "button", () =>
         downloadFile(
           "coded-passages.jsonld",
           "application/ld+json",
@@ -1156,18 +1321,23 @@ function exportActions(node) {
       ),
     );
   }
-  if (isType(node.output, "CodedPassages") && kit.artifact(node.from)) {
+  const codedSource =
+    isType(node.output, "CodedPassages") &&
+    [...allArtifacts(), ...[...kit.history.values()].map((entry) => entry.artifact)].find(
+      (a) => isType(a, "SpeakerTurns") && identity(a) === node.output.value.belongsTo,
+    );
+  if (codedSource) {
     actions.append(
-      action("Save REFI-QDA Project (.qdpx)", "button", async () => {
+      action("Export REFI-QDA Project (.qdpx)", "button", async () => {
         try {
           const { toQdpx } = await import("./qda.js");
-          const bytes = toQdpx(node.output, kit.artifact(node.from), startingName);
+          const bytes = toQdpx(node.output, codedSource, startingName);
           downloadFile("coded-passages.qdpx", "application/zip", bytes);
         } catch (error) {
           const notice = el(
             "p",
             "notice",
-            error.message || "This exchange file could not be saved.",
+            error.message || "This exchange file could not be exported.",
           );
           notice.setAttribute("role", "alert");
           details.append(notice);
@@ -1183,7 +1353,7 @@ function exportActions(node) {
     isType(node.output, "InterviewReview")
   ) {
     actions.append(
-      action("Save data", "button", () =>
+      action("Export data (.json)", "button", () =>
         downloadFile(
           node.skillId + ".json",
           "application/json",
@@ -1193,7 +1363,7 @@ function exportActions(node) {
     );
   }
   actions.append(
-    action("Save run history", "button", () =>
+    action("Export run history (.jsonld)", "button", () =>
       downloadFile(
         node.skillId + "-history.jsonld",
         "application/ld+json",
@@ -1205,44 +1375,25 @@ function exportActions(node) {
   return details;
 }
 
+let sectionBoard;
 function boardRows() {
-  const sections = study.active?.view.sections || {};
-  const groups = new Map();
-  for (const node of kit.nodes) {
-    const name = typeof sections[node.id] === "string" ? sections[node.id] : "";
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(createBlock(node));
-  }
-  if (groups.size === 1 && groups.has("")) return groups.get("");
-  return [...groups].flatMap(([name, rows]) => [
-    el("h3", "phase-heading", name || "Other bricks"),
-    ...rows,
-  ]);
-}
-
-function sectionSettings(node) {
-  const details = el("details", "details");
-  details.append(el("summary", "", "Workbench section"));
-  const value = el("input");
-  value.maxLength = 72;
-  value.value = study.active.view.sections?.[node.id] || "";
-  value.placeholder = "e.g. Prepare the recording";
-  const save = action("Save section", "button", () => {
-    const view = study.active.view;
-    view.sections ||= {};
-    if (value.value.trim()) view.sections[node.id] = value.value.trim();
-    else delete view.sections[node.id];
-    graphKey = "";
-    study.touch();
-    closeDialog();
-    render();
-    announce(
-      value.value.trim() ? "Brick moved to " + value.value.trim() + "." : "Section removed.",
-    );
-    document.querySelector('[data-node="' + CSS.escape(node.id) + '"] .block')?.focus();
+  sectionBoard ||= createSectionBoard({
+    board: $("flow"),
+    addButton: $("add-section"),
+    getInterview: () => study.active,
+    createBlock,
+    titleFor: labelOf,
+    openDialog,
+    closeDialog,
+    announce,
+    busy,
+    changed() {
+      graphKey = "";
+      study.touch();
+      render();
+    },
   });
-  details.append(field("Section name", value), save);
-  return details;
+  return sectionBoard.rows();
 }
 
 function identity(artifact) {
@@ -1254,6 +1405,7 @@ function allArtifacts() {
 }
 
 function rootMaterial(artifact) {
+  if (!artifact) return null;
   const producer = kit.nodes.find((node) => node.output === artifact);
   const source = producer ? origin(producer.id) : artifact;
   return recordingFor(source) || source;
@@ -1265,7 +1417,10 @@ function layerName(artifact) {
 }
 
 function optionsFor(node) {
-  if (node.skillId !== "review") return settings.get(node.id) || {};
+  if (node.skillId !== "review") {
+    const { inputId, draftReview, ...methodOptions } = choiceFor(node) || {};
+    return methodOptions;
+  }
   const root = rootMaterial(kit.artifact(node.from));
   const layers = allArtifacts().filter(
     (a) => rootMaterial(a) === root && !isType(a, "InterviewReview"),
@@ -1288,7 +1443,7 @@ function keepQuote(artifact, index) {
       n.output,
   );
   closeDialog();
-  showPane("build");
+  desk.close();
   if (existing) {
     focusResults(existing.id);
     return;
@@ -1316,10 +1471,6 @@ function reviewOptions(startAt) {
   };
 }
 
-function reviewSurface(artifacts, startAt) {
-  return renderReview(artifacts, reviewOptions(startAt));
-}
-
 function previewOutput(node, pitchRange) {
   if (!node.output) return el("p", "muted", "Run this brick to see its result.");
   const source = origin(node.id);
@@ -1341,7 +1492,7 @@ function openSourceAt(node, at) {
   const media = recordingFor(source);
   if (media) {
     closeDialog();
-    showPane("review", { sourceId: identity(media), time: Number.isFinite(at) ? at : 0 });
+    openMatchingReview(media, at);
   } else openDialog(source.label, renderArtifact(source));
 }
 
@@ -1356,83 +1507,199 @@ function openFinding(row) {
     : sourceArtifacts().find((s) => identity(s) === row.sourceId);
   const media = recordingFor(source);
   if (media && Number.isFinite(row.start)) {
-    showPane("review", { sourceId: identity(media), time: row.start });
+    openMatchingReview(media, row.start);
   } else if (row.node) {
-    showPane("build");
-    const input = kit.artifact(row.node.from);
+    desk.close();
+    const input =
+      allArtifacts().find((a) => identity(a) === row.sourceId) || kit.artifact(row.node.from);
     const excerpt = el("blockquote", "finding-excerpt", row.quote);
     const elements = [excerpt];
     if (input) elements.push(renderArtifact(input));
     openDialog(row.interview.name + " · " + row.label, ...elements);
   } else {
-    showPane("review");
+    const target = source || sourceArtifacts()[0];
+    if (target) openMatchingReview(target, null);
   }
 }
 
-function refreshWorkspace(startAt) {
-  if (!study.active) return;
-  if (activePane === "build") {
-    scheduleWires();
+function viewDefinition(node) {
+  return readPresentation(study, node);
+}
+
+function editViewBrick(node, copy = false) {
+  if (busy()) return;
+  const choices = [
+    ...sourceArtifacts().map((a) => [a.id, a.label]),
+    ...kit.nodes.filter((n) => !methodFor(n).interface).map((n) => [n.id, methodFor(n).label]),
+  ].filter(
+    ([id]) => kit.compatible("review", id) && (!node || copy || kit.canConnect(node.id, id)),
+  );
+  const initial = node
+    ? { ...viewDefinition(node) }
+    : { ...defaultPresentation, name: "My interview view" };
+  if (copy) initial.name = (initial.name + " copy").slice(0, 72);
+  desk.open(
+    node && !copy ? "Edit view brick" : "Make a view brick",
+    createViewEditor({
+      initial,
+      inputs: choices,
+      from: node?.from,
+      editing: node && !copy,
+      download: downloadFile,
+      save(spec, from) {
+        let id = node?.id;
+        if (!id || copy) id = kit.add("review", from);
+        else if (node.from !== from) kit.connect(id, from);
+        study.active.view.presentations ||= {};
+        study.active.view.presentations[id] = spec;
+        graphKey = "";
+        study.touch();
+        render();
+        openViewBrick(nodeById(id));
+      },
+    }),
+  );
+}
+
+function brickIntroduction(tool, method) {
+  const block = el("div", "brick-intro");
+  block.append(el("p", "tool-credit", tool), method);
+  return block;
+}
+let screenSequence = 0;
+async function openViewBrick(node, startAt) {
+  const skill = methodFor(node);
+  const loader = skill.interface;
+  if (!/^[a-z][a-z0-9-]*$/.test(loader || "")) return;
+  const source = kit.artifact(node.from);
+  const root = source && rootMaterial(source);
+  const spec = viewDefinition(node);
+  const content = el("div", "view-brick");
+  const hint = el("p", "muted", "Opening view…");
+  const seq = ++screenSequence;
+  content.append(brickIntroduction(skill.tool, methodDetails(skill)), hint);
+  desk.open(spec.name, content);
+  if (!root) {
+    hint.textContent =
+      "Connect this view to material on the workbench, then run any brick that produces its input.";
     return;
   }
-  if (activePane === "findings") {
-    $("findings-pane").replaceChildren(
-      renderFindings(study, { openEvidence: openFinding, download: downloadFile }),
+  try {
+    const view = await import("./interfaces/" + loader + ".js");
+    if (seq !== screenSequence || !content.isConnected || !desk.box.open) return;
+    const available = allArtifacts().filter(
+      (a) => rootMaterial(a) === root && !isType(a, "InterviewReview"),
     );
+    hint.replaceWith(
+      await view.open({
+        source,
+        artifacts: available,
+        presentation: spec,
+        reviewOptions: reviewOptions(startAt),
+      }),
+    );
+    const tools = el("div", "view-tools");
+    tools.append(
+      action("Edit view brick", "button", () => editViewBrick(node)),
+      action("Make a copy", "button", () => editViewBrick(node, true)),
+    );
+    content.append(tools);
+  } catch (error) {
+    hint.textContent = error.message || "This view could not open.";
+  }
+}
+
+function deskIntro(name, tool, description, body) {
+  const about = el("details", "details"),
+    inner = el("div", "desk-content");
+  about.append(el("summary", "", "Methodology"), el("p", "muted", description));
+  inner.append(brickIntroduction(tool, about), body);
+  desk.open(name, inner);
+}
+function openResultsDesk() {
+  renderResults(true);
+  if (!resultWindow.open) resultWindow.showModal();
+}
+function openStudyBook() {
+  deskIntro(
+    "Study book",
+    "Brickbox · study management",
+    "This brick organizes materials and interview kits. Its comparison reports what ran in each interview.",
+    studyHost,
+  );
+  $("study-panel").querySelector("select")?.focus({ preventScroll: true });
+}
+function openStudyFindings() {
+  deskIntro(
+    "Study findings",
+    "Brickbox · cross-interview findings",
+    "Each finding comes from a kept note or an accepted code. Open its source to check the surrounding evidence.",
+    renderFindings(study, { openEvidence: openFinding, download: downloadFile }),
+  );
+}
+function refreshWorkspace() {
+  if (!study.active) return;
+  layersRail.update(kit, { busy: busy(), history: [...kit.history.values()] });
+  scheduleWires();
+}
+
+function openMatchingReview(source, at) {
+  const entry = kit.nodes.find(
+    (n) => methodFor(n).interface && rootMaterial(kit.artifact(n.from)) === source,
+  );
+  if (entry) openViewBrick(entry, { sourceId: identity(source), time: at || 0 });
+  else {
+    const content = renderArtifact(source);
+    desk.open(source.label, content);
+    const player = content.querySelector("video,audio");
+    if (player && Number.isFinite(at)) {
+      if (player.readyState >= 1) player.currentTime = at;
+      else
+        player.addEventListener(
+          "loadedmetadata",
+          () => {
+            player.currentTime = at;
+          },
+          { once: true },
+        );
+    }
+  }
+}
+
+function inspectLayer(id) {
+  const source = kit.sources.get(id);
+  if (source) {
+    desk.open(source.label, sourcePreview(source));
     return;
   }
-  const artifacts = allArtifacts();
-  const key = study.active.id + ":" + artifacts.map(identity).join("/");
-  if (!startAt && workspaceKey === key) return;
-  workspaceKey = key;
-  $("review-pane").replaceChildren(reviewSurface(artifacts, startAt));
-}
-
-function showPane(name, startAt) {
-  const panes = ["build", "review", "findings"];
-  if (!panes.includes(name)) return;
-  if (name !== activePane) {
-    for (const player of $(activePane + "-pane").querySelectorAll("video,audio")) player.pause();
-    workspaceKey = "";
+  const earlier = kit.history.get(id);
+  const node = earlier || nodeById(id);
+  if (!earlier && !node?.output) return;
+  const method = methodFor(node);
+  const content = el("div", "desk-content");
+  content.append(brickIntroduction(method.tool, methodDetails(method)));
+  if (earlier) {
+    const artifacts = [...kit.history.values()]
+      .map((entry) => entry.artifact)
+      .concat(allArtifacts());
+    content.append(renderArtifact(earlier.artifact, { artifacts }));
+  } else {
+    content.append(previewOutput(node));
   }
-  activePane = name;
-  if (location.hash !== "#" + name) {
-    history.replaceState(history.state, "", "#" + name);
-  }
-  for (const pane of panes) {
-    const tab = $("tab-" + pane),
-      selected = pane === name;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    $(pane + "-pane").hidden = !selected;
-  }
-  refreshWorkspace(startAt);
-}
-
-function wireWorkspaceTabs() {
-  const names = ["build", "review", "findings"];
-  names.forEach((name, i) => {
-    const tab = $("tab-" + name);
-    tab.addEventListener("click", () => showPane(name));
-    tab.addEventListener("keydown", (event) => {
-      const index = { ArrowRight: (i + 1) % 3, ArrowLeft: (i + 2) % 3, Home: 0, End: 2 }[event.key];
-      if (index === undefined) return;
-      event.preventDefault();
-      showPane(names[index]);
-      $("tab-" + names[index]).focus();
-    });
-  });
+  desk.open(method.label + (earlier ? " · earlier result" : ""), content);
 }
 
 function outputCard(node, range) {
+  const method = methodFor(node);
   const card = el("article", "result-card");
   card.append(
-    el("h3", "", methodFor(node).label),
+    el("h3", "", method.label),
+    brickIntroduction(method.tool, methodDetails(method)),
     el("p", "result-source", "From " + labelOf(node.from)),
+    previewOutput(node, range),
   );
-  card.append(previewOutput(node, range));
   addSourceLink(node, card);
-  card.append(exportActions(node), methodDetails(methodFor(node)));
+  card.append(exportActions(node));
   return card;
 }
 
@@ -1569,12 +1836,6 @@ $("dialog").addEventListener("close", () => {
   if (loading) loading.abort();
   for (const media of $("dialog-body").querySelectorAll("video,audio")) media.pause();
 });
-window.addEventListener("pagehide", (event) => {
-  if (event.persisted) return;
-  loading?.abort();
-  unsubscribeKit?.();
-  study.dispose();
-});
 new ResizeObserver(scheduleWires).observe(document.querySelector(".grid-paper"));
 document.fonts.ready.then(scheduleWires);
 const study = createStudy({ canSwitch: () => !busy(), onActivate: activateInterview });
@@ -1598,7 +1859,63 @@ const connections = setupConnections({
     study.touch();
   },
 });
-mountStudy($("study-panel"), study);
+const desk = createWorkspaceWindow();
+const resultWindow = el("dialog", "workspace-window");
+resultWindow.id = "result-window";
+resultWindow.setAttribute("aria-label", "Compare and export results");
+const resultHeader = el("header", "workspace-head");
+resultHeader.append(
+  el("h2", "", "Compare results"),
+  action("Back to workbench", "plain", () => resultWindow.close()),
+);
+const resultBody = el("div", "workspace-body");
+const resultMethod = el("details", "details");
+resultMethod.append(
+  el("summary", "", "Methodology"),
+  el("p", "", "Compare results from the same input and reopen the supporting source."),
+);
+resultBody.append(brickIntroduction("Brickbox · result comparison", resultMethod), $("results"));
+resultWindow.append(resultHeader, resultBody);
+document.body.append(resultWindow);
+resultWindow.addEventListener("close", () =>
+  resultWindow.querySelectorAll("video,audio").forEach((m) => m.pause()),
+);
+const studyHost = el("div");
+studyHost.id = "study-panel";
+mountStudy(studyHost, study, { openDetails: true });
+const layersRail = createLayersRail($("available-layers"), {
+  inspect: inspectLayer,
+  branch(fromId, skillId) {
+    if (busy() || !kit.compatible(skillId, fromId)) return;
+    const id = kit.add(skillId, fromId);
+    announce(methods.get(skillId).label + " connected.");
+    document.querySelector('[data-node="' + CSS.escape(id) + '"] .block')?.focus();
+  },
+});
+for (const [id, title, open] of [
+  ["open-study", "Study book", openStudyBook],
+  [
+    "open-goal",
+    "Research goal",
+    () =>
+      deskIntro(
+        "Research goal",
+        "Researcher · versioned study goal",
+        "The researcher approves the wording. Requests to an agent record the exact approved version they used.",
+        mountGoalEditor(study).element,
+      ),
+  ],
+  ["open-findings", "Study findings", openStudyFindings],
+  ["open-results", "Compare results", openResultsDesk],
+]) {
+  const b = action(title, "desk-brick", open);
+  b.id = id;
+  $("desk-bricks").append(b);
+}
+$("switch-interview")?.addEventListener("click", openStudyBook);
+const buildView = action("Make a view brick", "plain", () => editViewBrick());
+buildView.id = "make-view";
+$("shelf").append(buildView);
 let materialKey = "";
 study.subscribe(() => {
   const current = study.active;
@@ -1612,16 +1929,32 @@ study.subscribe(() => {
     refreshWorkspace();
   }
 });
-wireWorkspaceTabs();
+
 drawShelf();
 try {
-  const sample = await loadSample();
-  study.addInterview({ name: "Station interview", sources: sample, initial: true });
+  const storageStatus = el("span", "local-status");
+  storageStatus.id = "local-status";
+  document.querySelector(".canvas-foot").append(storageStatus);
+  await openLocalStudy(study, {
+    createInitial: async () =>
+      study.addInterview({ name: "Station interview", sources: await loadSample(), initial: true }),
+    onStatus(message, state) {
+      storageStatus.dataset.state = state;
+      storageStatus.textContent = message;
+      if (state === "error" || state === "conflict") storageStatus.setAttribute("role", "alert");
+      else storageStatus.removeAttribute("role");
+    },
+  });
   $("app").hidden = false;
   $("boot").hidden = true;
   const openLinkedPane = () => {
     const name = location.hash.slice(1);
-    if (["review", "findings", "build"].includes(name)) showPane(name);
+    if (name === "findings") openStudyFindings();
+    if (name === "review") {
+      const node = kit.nodes.find((n) => methodFor(n).interface);
+      if (node) openViewBrick(node);
+      else editViewBrick();
+    }
   };
   openLinkedPane();
   window.addEventListener("hashchange", openLinkedPane);

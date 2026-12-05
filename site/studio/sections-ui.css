@@ -1,0 +1,280 @@
+#desk-bricks:empty {
+  display: none;
+}
+#build-pane {
+  margin-top: 1.2rem;
+}
+.studio-layout {
+  grid-template-columns: clamp(15.3rem, 18.3vw, 17.1rem) minmax(0, 1fr) clamp(
+      14.5rem,
+      20.5vw,
+      19rem
+    );
+  grid-template-areas: "shelf canvas layers" "shelf results layers";
+  gap: clamp(0.65rem, 1.2vw, 1.2rem);
+}
+.material-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.material-actions .source-row {
+  flex: 1 1 16rem;
+}
+.section-add,
+.section-grip,
+.section-rename,
+.brick-remove,
+.brick-rerun,
+.workbench-tools > * {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0.32rem;
+  background: transparent;
+  color: #3e4737;
+  font: 650 0.83rem/1.2 var(--body);
+  text-decoration: none;
+}
+.section-add {
+  border: 1px dashed #849078;
+  background: #f5f6ea;
+}
+.section-add:hover:enabled,
+.section-grip:hover:enabled,
+.section-rename:hover:enabled,
+.brick-remove:hover:enabled,
+.brick-rerun:hover:enabled,
+.workbench-tools > :hover {
+  background: #e9ecdd;
+}
+.section-add svg {
+  width: 1rem;
+  height: 1rem;
+}
+.section-form {
+  display: grid;
+  gap: 0.7rem;
+}
+.section-form button {
+  justify-self: start;
+}
+.section-error {
+  color: #80341e;
+}
+.section-error:empty {
+  display: none;
+}
+.section-bricks {
+  display: grid;
+  gap: 1.25rem;
+}
+.board-section {
+  padding: 0.3rem 0.6rem 0.65rem;
+  border: 1px dashed #959c89;
+  border-radius: 0.5rem;
+  background: rgb(255 255 247 / 0.22);
+}
+.board-section.section-over {
+  outline: 3px solid #4056b7;
+  background: #e9ecfb;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.section-heading h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 720 1.06rem/1.2 var(--display);
+}
+.section-heading .section-rename {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+.section-heading + .section-bricks:not(:empty) {
+  margin-top: 0.8rem;
+}
+.section-drop {
+  padding: 0.7rem 0.4rem;
+  color: var(--muted);
+  font-size: 0.91rem;
+}
+.flow {
+  gap: 1rem;
+}
+.section-bricks .brick-line,
+.section-bricks .brick-line:nth-child(even) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.02rem;
+  width: min(100%, 29rem);
+  padding-left: clamp(0.8rem, 2.4vw, 2.5rem);
+  padding-right: 0.8rem;
+}
+.section-bricks .brick-line:nth-child(even) {
+  margin-inline-start: clamp(0.1rem, 2.2vw, 1.6rem);
+  width: min(calc(100% - clamp(0.1rem, 2.2vw, 1.6rem)), 29rem);
+}
+.brick-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.05rem 0.4rem;
+  font-size: 0.84rem;
+  padding-inline: 0.35rem;
+}
+.brick-controls .node-status {
+  margin: 0 auto 0 0;
+  background: #f1f2e8;
+}
+.brick-controls .board-check {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.3rem;
+  font-size: 0.81rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+.brick-controls .board-check input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.brick-remove {
+  font-size: 1.25rem;
+  font-weight: 450;
+}
+.section-grip {
+  cursor: grab;
+}
+.section-grip::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.9rem;
+  background: radial-gradient(circle, #626a59 1.2px, transparent 1.4px) top left / 0.28rem 0.3rem;
+}
+.section-grip:active {
+  cursor: grabbing;
+}
+.workbench-tools {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.workbench-tools > * {
+  white-space: nowrap;
+}
+.workbench-tools a {
+  display: none;
+}
+.canvas .run {
+  margin-left: 0;
+}
+@media (min-width: 1051px) {
+  .grid-paper {
+    padding-inline: clamp(1rem, 2.3vw, 2rem);
+  }
+}
+@media (max-width: 1050px) {
+  .studio-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(14rem, 28vw, 19rem);
+    grid-template-areas: "canvas layers" "results layers" "shelf layers";
+  }
+  .canvas .panel-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "heading run" "count run" "tools tools";
+    gap: 0 0.55rem;
+    padding: 0.5rem 0.85rem 0;
+  }
+  .canvas .panel-head h2 {
+    grid-area: heading;
+    align-self: end;
+  }
+  .canvas .count {
+    grid-area: count;
+    align-self: start;
+  }
+  .canvas .run {
+    grid-area: run;
+    margin-left: 0;
+  }
+  .workbench-tools {
+    grid-area: tools;
+    display: flex;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    margin: 0.4rem 0 0;
+    border-top: 1px solid #d5dacb;
+  }
+  .workbench-tools a {
+    display: inline-flex;
+  }
+  .workbench-tools a:last-child {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  #build-pane {
+    margin-top: 0.85rem;
+  }
+  .studio-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "canvas" "layers" "results" "shelf";
+    gap: 1rem;
+  }
+  .workbench-tools {
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    column-gap: 0.12rem;
+  }
+  .workbench-tools > * {
+    font-size: 0.81rem;
+    padding-inline: 0.15rem;
+  }
+  .workbench-tools a:last-child {
+    display: inline-flex;
+  }
+  .workbench-tools svg {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+  .material-actions {
+    gap: 0.4rem;
+  }
+  .section-bricks .brick-line,
+  .section-bricks .brick-line:nth-child(even) {
+    width: 100%;
+    margin-left: 0;
+    padding-left: 1.2rem;
+    padding-right: 0.55rem;
+  }
+  .layer-rail .panel-head h2 {
+    font-size: 1.37rem;
+  }
+}
+@media (max-width: 370px) {
+  .workbench-tools svg {
+    display: none;
+  }
+  .brick-controls {
+    column-gap: 0.12rem;
+    padding-inline: 0;
+  }
+}

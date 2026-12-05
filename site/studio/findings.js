@@ -140,7 +140,7 @@ export function renderFindings(study, { openEvidence, download }) {
   const list = make("ul", "", "finding-list"),
     count = make("p", "", "muted");
   count.setAttribute("role", "status");
-  const save = make("button", "Save shown findings (.jsonld)", "button");
+  const save = make("button", "Export shown findings (.jsonld)", "button");
   let shown = [];
   function filter() {
     shown = rows.filter(

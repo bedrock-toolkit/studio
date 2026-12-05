@@ -44,11 +44,11 @@ CHECK = """async () => {
   first.observations.push({id:'urn:test:note1',sourceId:inputs[0].provenance['@id'],start:4,text:'Look up'});
   study.question='How do travellers find their train?'; study.guide='Walk me through your trip.';
   const second=study.addInterview({name:'Second',sources:[],copyFrom:first.id});
-  const [split2,q2,a2,quote2,c2]=second.kit.nodes;
+  const [split2,q2,a2,quote2,c2]=['turns','questions','audio','quotes','code-passages'].map(id=>second.kit.nodes.find(n=>n.skillId===id));
   assert(second.kit.nodes.every(n=>!n.output) && !second.reviews.size,'Copied evidence');
   assert(second.reviewFlags.get(split2.id) && second.view.sections[split2.id]==='Orientation','Template lost section/review');
   assert(!second.settings.has(c2.id) && !second.settings.has(quote2.id) && second.settings.get(q2.id).mode==='quick','Copied old selections or lost settings');
-  assert(!split2.from && !a2.from && second.pendingInputs.size===2,'Lost pending connections');
+  assert(!split2.from && !a2.from && second.pendingInputs.size===3,'Lost pending connections');
   const provided=fromText('Researcher: What happened?');
   study.addMaterial([provided]); const secondOutput=await second.kit.run(split2.id);
   study.addMaterial([inputs[0]],{pair:true});
@@ -95,9 +95,11 @@ def main():
             page.goto(f"http://127.0.0.1:{server.server_port}/studio/studio/")
             page.locator("#app").wait_for()
             page.evaluate(CHECK)
+            page.on("dialog", lambda dialog: dialog.accept())
             panel = page.locator("#study-panel")
+            page.locator("#open-study").click()
             panel.get_by_role("button", name="Add interview", exact=True).click()
-            dialog = page.get_by_role("dialog")
+            dialog = page.get_by_role("dialog",name="Add interview",exact=True)
             dialog.get_by_label("Interview name").fill("Second interview")
             dialog.get_by_label("Or paste a transcript").fill("Participant: The signs helped.")
             pair = dialog.get_by_label("The transcript belongs")
@@ -107,24 +109,23 @@ def main():
             assert dialog.get_by_label("Or paste a transcript").input_value().endswith("helped.")
             pair.uncheck()
             dialog.get_by_role("button", name="Add interview", exact=True).click()
-            panel.get_by_role("button",name="Study details").click()
+            if not panel.is_visible():
+                page.locator("#open-study").click()
             panel.get_by_label("Interview notes").fill("Find the right platform.")
-            panel.get_by_label("Research question").fill("How do signs help?")
             assert panel.get_by_role("columnheader", name="Second interview").is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= 390")
             with page.expect_download() as arrival:
-                panel.get_by_role("button",name="Save study").click()
+                panel.get_by_role("button",name="Export study ZIP").click()
             path = Path(temp)/"study.zip"
             arrival.value.save_as(path)
             with ZipFile(path) as archive:
                 assert archive.testzip() is None and "study.json" in archive.namelist()
             page.reload()
             page.locator("#app").wait_for()
-            panel.get_by_role("button",name="Study details").click()
+            page.locator("#open-study").click()
             panel.locator("input[type=file]").set_input_files(path)
-            page.wait_for_function("document.querySelector('#study-panel .study-message').textContent==='Study opened.'")
+            panel.get_by_text("Study opened.",exact=True).wait_for()
             assert panel.get_by_label("Interview notes").input_value()=="Find the right platform."
-            assert panel.get_by_label("Research question").input_value()=="How do signs help?"
             panel.get_by_label("Current interview",exact=True).select_option(label="Station interview")
             assert panel.get_by_label("Interview notes").input_value()==""
             browser.close()

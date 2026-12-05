@@ -70,3 +70,72 @@
 .dragging-brick .source-row[data-drop-choice="blocked"]::after {
   content: "× No fit";
 }
+.wire-controls,
+.grid-paper .wire-hit-map {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.wire-pick {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+.wire-controls {
+  z-index: 3;
+}
+.wire-disconnect {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+.wire-disconnect span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #485642;
+  border-radius: 50%;
+  color: #263728;
+  background: #fbfbf2;
+  font:
+    700 18px/1 system-ui,
+    sans-serif;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wire-disconnect:not(:hover, :focus-visible, .near-wire) span {
+    opacity: 0;
+  }
+}
+.wire-disconnect:hover span,
+.wire-disconnect:focus-visible span,
+.wire-disconnect.near-wire span {
+  color: #722d26;
+  border-color: #722d26;
+}
+.dragging-brick .wire-controls,
+.dragging-brick .wire-hit-map {
+  visibility: hidden;
+}
+.brick-connect {
+  min-height: 44px;
+  padding: 0 0.45rem;
+  color: #17457b;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}

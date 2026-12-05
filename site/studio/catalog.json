@@ -18,7 +18,9 @@
       "@id": "studio:produces",
       "@type": "@id"
     },
-    "family": "studio:family"
+    "family": "studio:family",
+    "tool": "studio:implementationLabel",
+    "interface": "studio:interface"
   },
   "@graph": [
     {
@@ -33,7 +35,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns",
-      "family": "transcript"
+      "family": "transcript",
+      "tool": "Brickbox · turn parser"
     },
     {
       "@id": "skills/questions/SKILL.md",
@@ -47,7 +50,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuestionNotes",
-      "family": "review"
+      "family": "review",
+      "tool": "Brickbox · question rules"
     },
     {
       "@id": "skills/quotes/SKILL.md",
@@ -61,7 +65,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#QuoteCollection",
-      "family": "review"
+      "family": "review",
+      "tool": "Brickbox · quote selector"
     },
     {
       "@id": "skills/audio/SKILL.md",
@@ -75,7 +80,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewRecording"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples",
-      "family": "sound"
+      "family": "sound",
+      "tool": "Web Audio · Brickbox mixer"
     },
     {
       "@id": "skills/transcribe/SKILL.md",
@@ -90,7 +96,8 @@
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewTranscript",
       "downloadMB": 37.2,
-      "family": "transcript"
+      "family": "transcript",
+      "tool": "OpenAI Whisper · whisper.cpp"
     },
     {
       "@id": "skills/pitch/SKILL.md",
@@ -105,7 +112,8 @@
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack",
       "downloadMB": 5.7,
-      "family": "sound"
+      "family": "sound",
+      "tool": "Praat · filtered autocorrelation"
     },
     {
       "@id": "skills/yin/SKILL.md",
@@ -119,7 +127,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#AudioSamples"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PitchTrack",
-      "family": "sound"
+      "family": "sound",
+      "tool": "Brickbox · YIN-based estimator"
     },
     {
       "@id": "skills/frames/SKILL.md",
@@ -134,7 +143,8 @@
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#VideoFrames",
       "downloadMB": 10.4,
-      "family": "video"
+      "family": "video",
+      "tool": "FFmpeg · frame extraction"
     },
     {
       "@id": "skills/movement/SKILL.md",
@@ -149,7 +159,8 @@
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#PoseTrack",
       "downloadMB": 15.6,
-      "family": "video"
+      "family": "video",
+      "tool": "Google MediaPipe · Pose Landmarker"
     },
     {
       "@id": "skills/review/SKILL.md",
@@ -165,7 +176,9 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#InterviewReview",
-      "family": "review"
+      "family": "review",
+      "tool": "Brickbox · interview viewer",
+      "interface": "interview-review"
     },
     {
       "@id": "skills/code-passages/SKILL.md",
@@ -179,7 +192,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages",
-      "family": "review"
+      "family": "review",
+      "tool": "Brickbox · manual coding"
     },
     {
       "@id": "skills/export-csv/SKILL.md",
@@ -193,7 +207,8 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CsvFile",
-      "family": "export"
+      "family": "export",
+      "tool": "Brickbox · CSV writer"
     },
     {
       "@id": "skills/export-jsonld/SKILL.md",
@@ -207,7 +222,53 @@
         "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages"
       ],
       "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#JsonLdFile",
-      "family": "export"
+      "family": "export",
+      "tool": "Brickbox · Web Annotation"
+    },
+    {
+      "@id": "skills/label-speakers/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "label-speakers",
+      "label": "Label speakers",
+      "description": "Identify the speaker of each selected turn.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerAttributions",
+      "family": "review",
+      "tool": "Researcher · speaker attribution"
+    },
+    {
+      "@id": "skills/propose-codes/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "propose-codes",
+      "label": "Request code suggestions",
+      "description": "Give an agent selected turns and an approved goal, then import its suggestions.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#SpeakerTurns"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CodeSuggestions",
+      "family": "review",
+      "tool": "External agent · coding request"
+    },
+    {
+      "@id": "skills/review-codes/SKILL.md",
+      "@type": "studio:ResearchBrick",
+      "id": "review-codes",
+      "label": "Review suggested codes",
+      "description": "Accept, edit or reject proposed codes.",
+      "color": "pink",
+      "version": "0.1.0",
+      "inputs": [
+        "https://bedrock-toolkit.github.io/studio/studio/vocab#CodeSuggestions"
+      ],
+      "output": "https://bedrock-toolkit.github.io/studio/studio/vocab#CodedPassages",
+      "family": "review",
+      "tool": "Researcher · code decisions"
     }
   ]
 }

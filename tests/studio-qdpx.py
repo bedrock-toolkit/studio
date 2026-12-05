@@ -93,13 +93,13 @@ def download_from_studio(page, schema):
     dialog = page.locator("dialog[open]")
     dialog.get_by_role("button", name="Add to workbench", exact=True).click()
     page.locator("#run").click()
-    dialog.get_by_role("button", name="Open coding sheet").click()
     dialog.get_by_role("button", name="Use whole turn").click()
     dialog.get_by_label("Code label", exact=True).fill("Timing")
     dialog.get_by_role("button", name="Finish coding").click()
-    page.locator("#output").get_by_text("Save result", exact=True).click()
+    page.locator("#open-results").click()
+    page.locator("#output").get_by_text("Export files", exact=True).click()
     with page.expect_download() as downloaded:
-        page.get_by_role("button", name="Save REFI-QDA Project (.qdpx)", exact=True).click()
+        page.get_by_role("button", name="Export REFI-QDA Project (.qdpx)", exact=True).click()
     assert downloaded.value.suggested_filename == "coded-passages.qdpx"
     with ZipFile(downloaded.value.path()) as archive:
         root = etree.fromstring(archive.read("project.qde"))
