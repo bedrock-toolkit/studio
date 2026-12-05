@@ -2,7 +2,13 @@
 
 Bedrock is an experimental toolkit for making research methods reproducible and usable by researchers, applications and AI agents. Its first use case is multimodal interview analysis.
 
-## Machine workbench
+## Machines on the board
+
+[Open the machines side by side](https://bedrock-toolkit.github.io/studio/studio/board.html#machines). Drop the station recording onto **Prepare an interview**, or click its inlet to choose the recording. As soon as the WAV appears, drag it onto **Trace voice pitch**. The pitch measurements land in the second tray. The audio stays in the first tray so you can listen to it, download it or use it again.
+
+Move a machine by its title. **Add a machine** in the board toolbar places another copy. You can edit its bricks independently. For touch or keyboard, open an output file and choose **Send to** followed by the receiving machine’s name.
+
+## Single-machine workbench
 
 Drop the station recording onto **Prepare an interview**. Its two bricks take out the sound and transcribe the speech. The original stays in **My files**. Open the transcript in the **Output tray** to read it, drag it to an interview folder, or download the WebVTT file. Select **Keep the audio file** before the drop if you want the WAV as well. **Choose a file** gives you the same controls by touch or keyboard. [Open Brickbox Studio](https://bedrock-toolkit.github.io/studio/studio/)
 

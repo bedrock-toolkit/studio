@@ -7,6 +7,7 @@ const kinds = {
   image: "Image",
   section: "Section",
   utility: "Study tool",
+  machine: "Machine",
 };
 export function boardObjectKind(item) {
   return kinds[item.kind];
@@ -31,6 +32,7 @@ const sizes = {
   image: [250, 198],
   section: [580, 320],
   utility: [215, 72],
+  machine: [360, 384],
 };
 export function defaultObjectSize(kind) {
   const [width, height] = sizes[kind] || sizes.note;
@@ -86,6 +88,7 @@ function localPhoto(blob, alt) {
 }
 
 export function boardObjectLabel(item) {
+  if (item.kind === "machine") return item.recipe.name;
   if (item.kind === "utility") return item.title || tools[item.utility]?.name || kinds.utility;
   if (item.kind === "image") return item.title || item.text || item.name || kinds.image;
   return item.title || item.text || kinds[item.kind];

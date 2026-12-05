@@ -1,4 +1,5 @@
 import { readMethod, typeLabel } from "./engine.js";
+import { createMachineEditor } from "./machine-editor.js";
 import { loadSampleRecording } from "./source.js";
 import {
   importMachineFile,
@@ -10,8 +11,6 @@ import {
 import {
   starterMachines,
   machineSkills,
-  nextSkills,
-  validateMachine,
   acceptsFile,
   entryIndex,
   runMachine,
@@ -81,14 +80,16 @@ function save() {
   // Serialize writes so an earlier, slower snapshot cannot replace a newer one.
   savePending = (savePending || Promise.resolve())
     .then(() => storage.write(state))
-    .then(() => $("#storage-warning")?.remove())
+    .then(() => { $("#storage-warning")?.remove(); return true; })
     .catch((error) => {
       storageWarning(
         error.message?.includes("another tab")
           ? error.message
           : "This browser could not save your latest changes. Download the files you want to keep.",
       );
+      return false;
     });
+  return savePending;
 }
 function openDialog(title, ...children) {
   $("#dialog-title").textContent = title;
@@ -338,70 +339,22 @@ async function showMethod(skill) {
   }
 }
 function editRecipe(create = false) {
-  const draft = create
-    ? { id: crypto.randomUUID(), name: "", steps: [] }
-    : structuredClone(selected());
-  const form = el("form");
-  const field = el("label", "Machine name");
-  const name = el("input");
-  name.required = true;
-  name.maxLength = 100;
-  name.value = draft.name;
-  field.append(name);
-  form.append(field);
-  const chain = el("div", "", "recipe-chain"),
-    add = el("select");
-  const addLabel = el("label", "Add a brick");
-  addLabel.append(add);
-  const error = el("p");
-  error.setAttribute("role", "alert");
-  const done = el("button", "Save machine", "button primary");
-  done.type = "submit";
-  function update() {
-    chain.replaceChildren(
-      ...draft.steps.map((step, index) => {
-        const row = el("div", "", "recipe-step");
-        row.append(el("strong", skillById.get(step.skillId).label));
-        if (index === draft.steps.length - 1)
-          row.append(
-            button("Remove last brick", () => {
-              draft.steps.pop();
-              update();
-            }),
-          );
-        return row;
-      }),
-    );
-    const choices = nextSkills(draft.steps);
-    add.replaceChildren(
-      new Option(choices.length ? "Choose a brick…" : "This brick finishes the chain", ""),
-      ...choices.map((skill) => new Option(skill.label, skill.id)),
-    );
-    add.disabled = !choices.length;
-  }
-  add.onchange = () => {
-    if (add.value) draft.steps.push({ skillId: add.value, keep: false });
-    update();
-  };
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    draft.name = name.value.trim();
-    try {
-      validateMachine(draft);
-    } catch (failure) {
-      error.textContent = failure.message;
-      return;
-    }
-    if (create) state.machines.push(draft);
-    else state.machines[state.machines.findIndex((machine) => machine.id === draft.id)] = draft;
-    state.machineId = draft.id;
-    modal.close();
-    draw();
-    save();
-    notice("Machine saved.");
-  };
-  form.append(chain, addLabel, error, done);
-  update();
+  const recipe = create ? { id: crypto.randomUUID(), name: "", steps: [] } : selected();
+  const form = createMachineEditor(recipe, {
+    extraAction: storage ? "Save and open on board" : null,
+    async onSave(draft, openBoard) {
+      if (create) state.machines.push(draft);
+      else state.machines[state.machines.findIndex(machine => machine.id === draft.id)] = draft;
+      state.machineId = draft.id;
+      modal.close();
+      draw();
+      if (await save() && openBoard) {
+        location.assign("./board.html#machine=" + encodeURIComponent(draft.id));
+      } else {
+        notice("Machine saved on this workbench.");
+      }
+    },
+  });
   openDialog(create ? "Build a machine" : "Edit machine", form);
 }
 function chooseFile(index) {

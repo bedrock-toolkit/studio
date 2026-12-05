@@ -1,6 +1,9 @@
+import { checkArtifact } from "./engine.js";
+import { machineSkills, validateMachine } from "./machine-runner.js";
+
 // The board belongs to the study. Keys for graph nodes are supplied by the
 // renderer; ordinary board objects keep their own stable ids across interviews.
-const kinds = new Set(["note", "text", "title", "image", "section", "utility"]);
+const kinds = new Set(["note", "text", "title", "image", "section", "utility", "machine"]);
 const colors = new Set(["gold", "pink", "mint", "sky", "lavender"]);
 const utilities = new Set(["study", "goal", "findings", "results"]);
 const verified = new WeakMap();
@@ -119,7 +122,39 @@ export async function imageItem(file) {
   };
 }
 
-function itemData(value, id) {
+const machineOutputTypes = new Set(machineSkills.map(skill => skill.output));
+
+function machineData(value, outputIds) {
+  const { recipe, outputs = [] } = value;
+  validateMachine(recipe);
+  if (!validKey(recipe.id) || !Array.isArray(outputs)) bad();
+  for (const result of outputs) {
+    const artifact = result?.artifact;
+    if (
+      !validKey(result?.name) ||
+      !machineOutputTypes.has(artifact?.type) ||
+      !validKey(artifact.id) ||
+      artifact.provenance?.["@id"] !== artifact.id ||
+      outputIds.has(artifact.id)
+    ) bad();
+    checkArtifact(artifact);
+    outputIds.add(artifact.id);
+  }
+  return {
+    recipe: {
+      id: recipe.id,
+      name: recipe.name,
+      steps: recipe.steps.map(({ skillId, keep }) => ({ skillId, keep: keep === true })),
+    },
+    outputs: [...outputs],
+  };
+}
+
+function otherOutputIds(board, except) {
+  const others = board.items.filter(item => item.kind === "machine" && item.id !== except);
+  return new Set(others.flatMap(item => item.outputs.map(output => output.artifact.id)));
+}
+function itemData(value, id, outputIds) {
   if (!record(value) || !validKey(id) || !kinds.has(value.kind)) bad();
   const item = { id, kind: value.kind };
   for (const key of ["title", "text"]) {
@@ -131,6 +166,7 @@ function itemData(value, id) {
     if (!colors.has(value.color)) bad();
     item.color = value.color;
   }
+  if (item.kind === "machine") Object.assign(item, machineData(value, outputIds));
   if (item.kind === "utility") {
     if (!utilities.has(value.utility)) bad();
     item.utility = value.utility;
@@ -150,7 +186,11 @@ function itemData(value, id) {
 }
 
 export function addItem(board, descriptor, position) {
-  const item = itemData(descriptor, descriptor?.id ?? crypto.randomUUID());
+  const item = itemData(
+    descriptor,
+    descriptor?.id ?? crypto.randomUUID(),
+    descriptor?.kind === "machine" ? otherOutputIds(board) : undefined,
+  );
   if (
     board.items.some((other) => other.id === item.id) ||
     Object.hasOwn(board.positions, item.id)
@@ -174,7 +214,10 @@ export function updateItem(board, id, changes) {
     (Object.hasOwn(changes, "blob") && item.kind !== "image")
   )
     bad();
-  const next = itemData({ ...item, ...changes }, id);
+  const next = itemData(
+    { ...item, ...changes }, id,
+    item.kind === "machine" ? otherOutputIds(board, id) : undefined,
+  );
   Object.assign(item, next);
   return item;
 }
@@ -210,11 +253,12 @@ export async function restoreBoard(raw) {
   )
     bad();
   const ids = new Set();
+  const outputIds = new Set();
   for (const serialized of raw.items) {
     if (!record(serialized) || ids.has(serialized.id)) bad();
     const value = { ...serialized };
     if (value.kind === "image") value.blob = await checkedRaster(value.blob);
-    const item = itemData(value, value.id);
+    const item = itemData(value, value.id, outputIds);
     if (
       item.kind === "image" &&
       value.assetId !== undefined &&

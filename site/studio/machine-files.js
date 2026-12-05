@@ -318,5 +318,11 @@ export async function openMachineFiles() {
     });
   }
 
-  return { read, write };
+  // The board's recipe picker only needs names and steps. Keep large media in its store.
+  async function recipes() {
+    const tx = db.transaction("desk");
+    const saved = await requestResult(tx.objectStore("desk").get("current"));
+    return saved?.graph.machines || [];
+  }
+  return { read, write, recipes, close: () => db.close() };
 }

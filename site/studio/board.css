@@ -891,3 +891,24 @@ body:has(#whiteboard) {
 }
 .board-choice:last-child { border-bottom-color: transparent; }
 .board-choice:is(:hover, :focus-visible) { background: #e8edfb; }
+
+/* A full-size machine needs the width of a phone. Keep its file actions clear. */
+@media (max-width: 650px) {
+  #whiteboard:has(.bm-card) #board-tools {
+    top: 70px;
+    bottom: auto;
+    left: var(--board-inset);
+    right: auto;
+    max-width: calc(100% - 2 * var(--board-inset));
+    transform: none;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  #whiteboard:has(.bm-card) #board-tools [data-board-tool="method"] {
+    margin-bottom: 0;
+  }
+  #whiteboard:has(.bm-card) #board-tools [data-board-tool="method"]::before {
+    display: none;
+  }
+}

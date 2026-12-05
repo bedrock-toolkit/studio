@@ -1,3 +1,4 @@
+import { setPileDrag } from "./board-machine-inputs.js";
 import { catalog } from "./engine.js";
 import { interviewArtifacts } from "./layers-ui.js";
 import { fileRole } from "./board-materials.js";
@@ -208,6 +209,8 @@ const resultIcons = { InterviewTranscript: "text", PitchTrack: "pitch", AudioSam
 
 export function updateFilePile(button, entry, pile) {
   button.hidden = !pile;
+  const current = pile?.filter(item => !item.earlier) || [];
+  setPileDrag(button, current.map(item => item.canonical));
   if (!pile) return;
   const count = pile.length;
   const folder = entry.kind === "folder";
@@ -224,7 +227,7 @@ export function updateFilePile(button, entry, pile) {
     ? pile.slice(0, 3).map(({ artifact }) => artifact.value.name || artifact.label)
     : [resultName(front) + (count > 1 ? " · version " + front.version : "")];
   if (folder && count > names.length) names.push("and " + (count - names.length) + " more");
-  const title = [action, ...names].join("\n");
+  const title = [action, ...names, ...(current.length ? ["Drag to a machine"] : [])].join("\n");
   const icon = folder
     ? fileRole(front.artifact)[1]
     : resultIcons[front.artifact.type.split("#").at(-1)] || front.method.id;

@@ -21,6 +21,8 @@ const readme = `# Read this Brickbox study
 
 Open index.jsonld first. It lists each interview, its evidence layers, earlier results and research goal versions. You can read it with an ordinary JSON parser; no network or Brickbox installation is needed.
 
+If the board contains machines, the machines list gives each recipe and its output files. Follow an output’s derivedFrom identifier to see which earlier file it used.
+
 Within an interview, each artifact has a local graphId (source slot or brick), a canonicalId identifying this particular piece of evidence, and a scoped @id. Follow derivedFrom to the input layer in this interview. Earlier runs keep their original identifiers. A revised transcript also has revisionOf. A provenance file contains the original identifiers, method and run details when recorded.
 
 Each files entry has a role, mediaType and path relative to the ZIP root. Read the text or data file for the evidence, and follow annotation source IDs and selectors back to the original words. Images, original recordings, supporting documents and raw audio samples live under attachments/. Records that use identical bytes may point to the same attachment. Raw sound is mono little-endian Float32 PCM; its metadata gives the sample rate.
@@ -101,6 +103,7 @@ const context = {
   prov: "http://www.w3.org/ns/prov#",
   name: "schema:name",
   interviews: "schema:hasPart",
+  machines: "schema:hasPart",
   artifacts: "schema:hasPart",
   canonicalId: { "@id": "prov:specializationOf", "@type": "@id" },
   derivedFrom: { "@id": "prov:wasDerivedFrom", "@type": "@id" },
@@ -261,7 +264,31 @@ async function interviewIndex(item, members) {
   };
 }
 
+async function machineIndex(item, members) {
+  const folder = "layers/machine-" + await sha256(encode(item.id));
+  const artifacts = await Promise.all(item.outputs.map(async ({ name, artifact }) => {
+    const id = identity(artifact);
+    const path = folder + "/" + await sha256(encode(id)) + "-" + kindOf(artifact);
+    return {
+      "@id": id,
+      "@type": [artifact.type, "prov:Entity"],
+      name,
+      canonicalId: id,
+      derivedFrom: refIds(artifact.provenance["prov:wasDerivedFrom"]),
+      files: layerFiles(artifact, path, members),
+    };
+  }));
+  return {
+    "@id": "urn:brickbox:machine:" + encodeURIComponent(item.id),
+    "@type": "schema:Dataset",
+    name: item.recipe.name,
+    recipe: item.recipe,
+    artifacts,
+  };
+}
+
 async function makeIndex(doc, members) {
+  const machines = (doc.board?.items || []).filter(item => item.kind === "machine");
   const goals = [];
   const draft = doc.goal?.draft ?? doc.question ?? "";
   members["goals/draft.txt"] = encode(draft);
@@ -291,6 +318,7 @@ async function makeIndex(doc, members) {
       versions: goals,
     },
     interviews: await Promise.all(doc.interviews.map((item) => interviewIndex(item, members))),
+    ...(machines.length ? { machines: await Promise.all(machines.map(item => machineIndex(item, members))) } : {}),
   };
 }
 
@@ -309,10 +337,11 @@ function validateIndex(index, members) {
     if (typeof path !== "string" || !allow(path) || !own(members, path)) invalid();
   }
   if (!Array.isArray(index.interviews)) invalid();
+  if (index.machines !== undefined && !Array.isArray(index.machines)) invalid();
   const ids = new Set();
-  for (const interview of index.interviews) {
-    if (!Array.isArray(interview.artifacts)) invalid();
-    for (const a of interview.artifacts) {
+  for (const group of [...index.interviews, ...(index.machines || [])]) {
+    if (!Array.isArray(group.artifacts)) invalid();
+    for (const a of group.artifacts) {
       if (typeof a["@id"] !== "string" || ids.has(a["@id"]) || !Array.isArray(a.files)) invalid();
       ids.add(a["@id"]);
       for (const file of a.files) {

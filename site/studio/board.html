@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="./board-menu.css" />
     <link rel="stylesheet" href="./board-flows.css" />
     <link rel="stylesheet" href="./board-materials.css" />
+    <link rel="stylesheet" href="./board-machines.css" />
     <link rel="stylesheet" href="./frame-picker.css" />
   </head>
   <body>
@@ -231,6 +232,12 @@
             aria-pressed="true"
           >
             <svg aria-hidden="true" focusable="false"><use href="#wb-pointer" /></svg>
+          </button>
+          <button type="button" class="wb-icon-button" data-board-tool="machine"
+            aria-label="Add a machine" data-tip="Add a machine" aria-haspopup="dialog">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <path d="M2 9h8v8H2zM4 9V6h4v3m2 4h4m0-4h8v8h-8zm2 0V6h4v3"/>
+            </svg>
           </button>
           <button
             type="button"

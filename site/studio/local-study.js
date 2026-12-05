@@ -22,8 +22,22 @@ function requestValue(request) {
   });
 }
 function mapArtifacts(doc, transform) {
+  const board = doc.board && {
+    ...doc.board,
+    items: doc.board.items.map(item => {
+      if (item.kind !== "machine") return item;
+      return {
+        ...item,
+        outputs: item.outputs.map(output => ({
+          ...output,
+          artifact: transform(output.artifact, ["board-machine", item.id]),
+        })),
+      };
+    }),
+  };
   return {
     ...doc,
+    ...(board && { board }),
     interviews: doc.interviews.map((interview) => {
       const convert = (artifact) => transform(artifact, interview.id);
       return {
@@ -50,9 +64,9 @@ function dehydrate(doc) {
   });
   if (doc.board) {
     graph.board = {
-      ...doc.board,
+      ...graph.board,
       positions: structuredClone(doc.board.positions),
-      items: doc.board.items.map((item) => {
+      items: graph.board.items.map((item) => {
         if (item.kind !== "image") return { ...item };
         const { blob, ...metadata } = item;
         // Changing a caption or dragging an image leaves its immutable bytes untouched.

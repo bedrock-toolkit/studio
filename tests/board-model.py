@@ -16,6 +16,9 @@ CHECK = """async () => {
   const {createStudy}=await import('./study.js');
   const {openLocalStudy}=await import('./local-study.js');
   const {unzipSync}=await import('./vendor/fflate/browser.js');
+  const {starterMachines}=await import('./machine-runner.js');
+  const {loadSampleRecording}=await import('./source.js');
+  const {runSkill}=await import('./engine.js');
   const assert=(ok,message)=>{if(!ok) throw Error(message)};
   const rejects=async fn=>{try {await fn()}catch{return}throw Error('Expected invalid board input to be rejected')};
   const boot=async()=>{
@@ -42,6 +45,14 @@ CHECK = """async () => {
   assert(b.positions[note.id].width===170,'Drag discarded width');
   B.place(b,first+':source/video',{x:42,y:16});
   B.setCamera(b,{x:230,y:-58,zoom:.8});
+  const firstMachine=B.addItem(b,{kind:'machine',recipe:starterMachines[0]},{x:0,y:-800});
+  const secondMachine=B.addItem(b,{kind:'machine',recipe:starterMachines[1]},{x:550,y:-800});
+  firstMachine.recipe.steps[0].keep=true;
+  assert(!starterMachines[0].steps[0].keep, 'Board machine mutated its preset');
+  const audio=await runSkill('audio', await loadSampleRecording());
+  const pitch=await runSkill('pitch', audio);
+  firstMachine.outputs.push({name:'Station.wav',artifact:audio});
+  secondMachine.outputs.push({name:'Station.pitch.csv',artifact:pitch});
   study.touch();await local.flush();
   assert(study.interviews.length===2 && study.board===b,'Each interview got a separate board');
   study.activate(first);assert(study.board===b && b.items.includes(image),'Changing interview replaced board');
@@ -62,10 +73,27 @@ CHECK = """async () => {
   study.activate(second);study.touch();await local.flush();
   const values=await boot();
   assert(values.study.board.items.find(i=>i.kind==='image').assetId===image.assetId && values.study.board.camera.zoom===.8,'Local reload lost layout or image');
+  const savedMachine=values.study.board.items.find(i=>i.id===firstMachine.id);
+  assert(savedMachine.recipe.steps[0].keep && savedMachine.outputs[0].artifact.value.samples.length===audio.value.samples.length,
+    'Local reload lost the audio or the machine’s settings');
   const archive=await study.serialize(); const files=unzipSync(new Uint8Array(await archive.arrayBuffer()));
   const saved=JSON.parse(new TextDecoder().decode(files['study.json'])), picture=saved.board.items.find(i=>i.kind==='image');
   assert(files[picture.blob.$attachment] && picture.title==='Platform four','ZIP lacks named local image');
+  const index=JSON.parse(new TextDecoder().decode(files['index.jsonld']));
+  const [audioGroup,pitchGroup]=index.machines;
+  assert(audioGroup.artifacts[0]['@id']===audio.id && pitchGroup.artifacts[0].derivedFrom.includes(audio.id), 'Machine handoff lost its source');
   const fresh=createStudy();await fresh.load(archive);
+  const reopenedMachines=fresh.board.items.filter(i=>i.kind==='machine');
+  assert(reopenedMachines.length===2 && reopenedMachines[0].outputs[0].name==='Station.wav' && reopenedMachines[1].outputs[0].name==='Station.pitch.csv',
+    'Reopened machine trays have the wrong contents');
+  await rejects(()=>B.addItem(fresh.board,{kind:'machine',recipe:starterMachines[0],
+    outputs:reopenedMachines[0].outputs},{x:0,y:0}));
+  const samples=reopenedMachines[0].outputs[0].artifact.value.samples;
+  assert(samples instanceof Float32Array && samples.every((sample,i)=>sample===audio.value.samples[i]), 'Audio changed on export');
+  const corrupt=structuredClone(study.capture());
+  corrupt.board.items.find(i=>i.kind==='machine').outputs[0].artifact.value.samples=[];
+  await rejects(()=>fresh.restore(corrupt));
+  assert(fresh.board.items.includes(reopenedMachines[0]), 'Invalid machine file replaced an open board');
   const reopened=fresh.board.items.find(i=>i.kind==='image');
   assert(fresh.active.id===second && fresh.board.positions[image.id].y===500,'Lost active interview or placement');
   assert(reopened.assetId===image.assetId && reopened.blob.size===replacement.blob.size,'ZIP returned different image bytes');

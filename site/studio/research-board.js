@@ -2,6 +2,9 @@ import { catalog, namespace, typeLabel } from "./engine.js";
 import { resizeHandle } from "./board-resize.js";
 import { createBoardMenu } from "./board-menu.js";
 import { createBoardAuthoring } from "./board-authoring.js";
+import { createBoardMachines } from "./board-machines.js";
+import { chooseBoardRecipes } from "./board-machine-presets.js";
+import { starterMachines } from "./machine-runner.js";
 import { createBoardCamera } from "./board-camera.js";
 import {
   collectionPosition,
@@ -111,6 +114,124 @@ export function createResearchBoard(api) {
     api.announce(text);
     $("status").textContent = text;
   }
+  const machines = createBoardMachines({
+    study,
+    openDialog,
+    closeDialog,
+    announce: message,
+    reveal: (id) => selectVisible(id),
+  });
+
+  // Position the whole pair together; avoid shifting one card away from its neighbour.
+  function machineOrigin(count) {
+    const size = defaultObjectSize("machine");
+    const existing = [...entries.values()].filter((e) => e.kind === "machine");
+    if (existing.length) {
+      const area = bounds(existing);
+      return nextSpace({ x: area.x + area.width + 44, y: area.y, ...size }, [...entries.values()]);
+    }
+    const area = bounds(entries.values());
+    return area
+      ? { x: area.x, y: area.y - size.height - 260, ...size }
+      : center({ width: count * size.width + (count - 1) * 44, height: size.height });
+  }
+  function putMachine(recipe, position) {
+    return addItem(
+      study.board,
+      { kind: "machine", recipe, outputs: [] },
+      {
+        x: position.x,
+        y: position.y,
+        ...defaultObjectSize("machine"),
+      },
+    );
+  }
+  function showMachines(cards) {
+    sync();
+    const visible = cards.map((card) => entries.get(card.id)).filter(Boolean);
+    if (!visible.length) return;
+    if (viewport.clientWidth < 650) {
+      // Keep the drop target and file actions full size on touch screens.
+      camera.fit(bounds(visible.slice(0, 1)), { padding: 8 });
+    } else camera.fit(bounds(visible), { padding: 82 });
+  }
+  async function pickMachine(at) {
+    const original = study.board;
+    try {
+      const recipes = await chooseBoardRecipes();
+      if (study.board !== original) return;
+      choiceList(
+        "Add a machine",
+        recipes.map((recipe) => [recipe, recipe.name]),
+        (recipe) => {
+          if (study.board !== original) return;
+          const position = at || machineOrigin(1);
+          const neighbour = [...entries.values()].find(
+            (entry) =>
+              entry.kind === "machine" &&
+              entry.y === position.y &&
+              Math.abs(entry.x + entry.width + 44 - position.x) < 1,
+          );
+          const item = putMachine(recipe, position);
+          study.touch();
+          showMachines(neighbour ? [item, neighbour.item] : [item]);
+          rendered.get(item.id)?.wrapper.focus({ preventScroll: true });
+        },
+      );
+    } catch (error) {
+      message(error.message);
+    }
+  }
+  async function openMachineLink() {
+    const hash = location.hash;
+    if (hash !== "#machines" && !hash.startsWith("#machine=")) return;
+    const original = study.board;
+    let cards = board.items.filter((item) => item.kind === "machine");
+    try {
+      if (hash === "#machines" && !cards.length) {
+        const pair = ["prepare", "pitch"].map((id) =>
+          structuredClone(starterMachines.find((recipe) => recipe.id === id)),
+        );
+        pair[0].steps.find((step) => step.skillId === "audio").keep = true;
+        const origin = machineOrigin(pair.length);
+        const size = defaultObjectSize("machine");
+        cards = pair.map((recipe, i) =>
+          putMachine(recipe, { ...origin, x: origin.x + i * (size.width + 44) }),
+        );
+        study.touch();
+      } else if (hash !== "#machines") {
+        const id = decodeURIComponent(hash.slice(9));
+        const recipes = await chooseBoardRecipes();
+        if (study.board !== original || location.hash !== hash) return;
+        const recipe = recipes.find((recipe) => recipe.id === id);
+        if (!recipe) {
+          message("This machine could not be found. Choose Add a machine to pick another.");
+          return;
+        }
+        const same = cards.find(
+          (card) =>
+            card.recipe.id === id &&
+            card.recipe.name === recipe.name &&
+            card.recipe.steps.length === recipe.steps.length &&
+            card.recipe.steps.every(
+              (step, index) =>
+                step.skillId === recipe.steps[index].skillId &&
+                step.keep === (recipe.steps[index].keep === true),
+            ),
+        );
+        if (same) cards = [same];
+        else {
+          cards = [putMachine(recipe, machineOrigin(1))];
+          study.touch();
+        }
+      }
+      showMachines(cards);
+      // Reload should restore the saved camera, including any pan after opening the link.
+      history.replaceState(history.state, "", location.pathname + location.search);
+    } catch (error) {
+      message(error.message);
+    }
+  }
   function activate(interview) {
     if (!interview || study.active === interview) return true;
     if (busy()) {
@@ -215,7 +336,8 @@ export function createResearchBoard(api) {
     if (!entry || !activate(entry.interview)) return;
     pending = null;
     updateActions();
-    if (entry.node) api.openBrick(entry.node);
+    if (entry.kind === "machine") machines.choose(entry.item);
+    else if (entry.node) api.openBrick(entry.node);
     else if (entry.kind === "folder" || entry.kind === "collection") {
       const interview = entry.interview;
       api.openFolder(interview);
@@ -411,12 +533,19 @@ export function createResearchBoard(api) {
     $("board-zoom-label").textContent = Math.round(camera.getState().zoom * 100) + "%";
   }
   function makeShell(entry) {
-    const wrapper = el("div", null, "board-item"),
-      face = el("button", null, "board-face");
+    const wrapper = el("div", null, "board-item");
     wrapper.tabIndex = 0;
     wrapper.dataset.key = entry.key;
     wrapper.dataset.kind = entry.kind;
     wrapper.setAttribute("role", "group");
+    if (entry.kind === "machine") {
+      wrapper.dataset.recipe = entry.item.recipe.id;
+      wrapper.setAttribute("aria-label", entry.item.recipe.name);
+      items.append(wrapper);
+      machines.mount(wrapper, entry.item);
+      return { wrapper, cleanup: () => machines.remove(entry.key) };
+    }
+    const face = el("button", null, "board-face");
     face.type = "button";
     face.tabIndex = -1;
     // Pointer gestures select and move. Native screen-reader activation opens immediately.
@@ -585,6 +714,11 @@ export function createResearchBoard(api) {
         width: width + "px",
         height: height + "px",
       });
+      if (entry.kind === "machine") {
+        row.wrapper.setAttribute("aria-label", item.recipe.name);
+        machines.refresh(item);
+        continue;
+      }
       const signature = item
         ? JSON.stringify([
             item.kind,
@@ -779,20 +913,41 @@ export function createResearchBoard(api) {
   }
   function removeEntry(entry) {
     if (!entries.has(entry.key) || entry.kind === "collection") return;
-    if (entry.item) {
-      authoring.cancel();
-      removeItem(board, entry.key);
-      study.touch();
-      select(null);
-      sync();
-      viewport.focus({ preventScroll: true });
-      message(
-        entry.kind === "section"
-          ? "Section removed. Its contents are still on the board."
-          : "Removed from board.",
+    if (entry.kind === "machine" && entry.item.outputs.length) {
+      openDialog(
+        "Remove " + entryLabel(entry) + "?",
+        el(
+          "p",
+          "This removes the machine and its output tray. Download any files you want to keep.",
+        ),
+        button("Cancel", closeDialog, "plain"),
+        button("Remove machine", () => {
+          closeDialog();
+          removeObject(entry);
+        }),
       );
       return;
     }
+    if (entry.item) {
+      removeObject(entry);
+      return;
+    }
+    removeGraphEntry(entry);
+  }
+  function removeObject(entry) {
+    authoring.cancel();
+    removeItem(board, entry.key);
+    study.touch();
+    select(null);
+    sync();
+    viewport.focus({ preventScroll: true });
+    message(
+      entry.kind === "section"
+        ? "Section removed. Its contents are still on the board."
+        : "Removed from board.",
+    );
+  }
+  function removeGraphEntry(entry) {
     if (busy() || !activate(entry.interview)) return;
     const folder = entry.kind === "folder";
     const dependents = folder ? 0 : entry.interview.kit.descendants(entry.node.id).size - 1;
@@ -824,6 +979,11 @@ export function createResearchBoard(api) {
     );
   }
   function entryActions(e) {
+    if (e.kind === "machine")
+      return [
+        { label: "Choose a file", run: () => machines.choose(e.item), primary: true },
+        { label: "Remove", run: () => removeEntry(e), destructive: true, secondary: true },
+      ];
     if (e.kind === "collection") {
       const actions = [{ label: "Open folder", run: () => open(e.key), primary: true }];
       if (e.summary.originals || e.summary.results)
@@ -990,6 +1150,7 @@ export function createResearchBoard(api) {
           label: "Add sticky note here",
           run: () => authoring.activate("note", { at, color: "gold" }),
         },
+        { label: "Add a machine here", run: () => pickMachine(at) },
         { label: "Add text here", run: () => authoring.activate("text", { at }) },
         { label: "Fit board", run: () => fitBoard() },
       ],
@@ -1126,13 +1287,14 @@ export function createResearchBoard(api) {
     }
     library.close();
     if (authoring.activate(kind, { at })) return;
-    if (kind === "folder") newFolder(at);
+    if (kind === "machine") pickMachine(at);
+    else if (kind === "folder") newFolder(at);
     else addOrEdit(kind, at);
   }
   for (const control of document.querySelectorAll("[data-board-tool]")) {
     const kind = control.dataset.boardTool;
     control.onclick = () => tool(kind);
-    if (["image", "folder"].includes(kind)) {
+    if (["image", "folder", "machine"].includes(kind)) {
       control.draggable = true;
       control.ondragstart = (e) => e.dataTransfer.setData("application/x-brickbox-object", kind);
     }
@@ -1283,6 +1445,8 @@ export function createResearchBoard(api) {
     start() {
       started = true;
       sync();
+      openMachineLink();
+      window.addEventListener("hashchange", openMachineLink);
     },
   };
 }
