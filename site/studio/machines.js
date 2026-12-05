@@ -120,6 +120,18 @@ function fileIcon(type) {
     }[term] || "text"
   );
 }
+// Offer the browser a break between a recording name and its result suffix.
+function wrapFilename(node, name) {
+  const segments = name.split(".");
+  if (segments.length < 3) {
+    node.textContent = name;
+    return;
+  }
+  const extension = segments.pop();
+  node.replaceChildren();
+  for (const part of segments.slice(0, -1)) node.append(part + ".", el("wbr"));
+  node.append(segments.at(-1) + "." + extension);
+}
 function fileTile(item) {
   const tile = el("article", "", "file-tile");
   tile.dataset.fileId = item.artifact.id;
@@ -136,10 +148,13 @@ function fileTile(item) {
   const line = el("span", "", "file-copy");
   const duration = item.artifact.value.duration;
   const detail = Number.isFinite(duration) ? " · " + Math.round(duration) + " sec" : "";
-  line.append(
-    el("strong", item.name, "file-name"),
-    el("small", typeLabel(item.artifact.type) + detail, "file-meta"),
-  );
+  const kind = item.artifact.type.split("#").pop();
+  const description =
+    { AudioSamples: "Audio", InterviewTranscript: "Transcript", PitchTrack: "Voice pitch" }[kind] ||
+    typeLabel(item.artifact.type);
+  const title = el("strong", "", "file-name");
+  wrapFilename(title, item.name);
+  line.append(title, el("small", description + detail, "file-meta"));
   open.append(thumb, line);
   tile.append(open);
   tile.addEventListener("dragstart", (event) => {
@@ -239,6 +254,7 @@ function inspect(item) {
       }),
     );
   openDialog(item.name, ...sections, actions);
+  wrapFilename($("#dialog-title"), item.name);
 }
 function intermediateLabel(type) {
   return (
