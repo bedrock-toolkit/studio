@@ -106,7 +106,6 @@ const make = (tag, text, cls) => {
 export function renderFindings(study, { openEvidence, download }) {
   const panel = make("section", "", "study-findings");
   const rows = entries(study);
-  panel.append(make("h2", "Study findings"));
   if (!rows.length) {
     panel.append(
       make(
