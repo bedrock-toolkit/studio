@@ -1,6 +1,8 @@
-# Bedrock studio
+# Brickbox Studio
 
-Bedrock is an experimental toolkit for making research methods reproducible and usable by researchers, applications and AI agents. Its first use case is multimodal interview analysis.
+Brickbox is an experimental **desktop for research**: a file-first workspace for UX and behavioral researchers. Organize files and folders, open material in an appropriate viewer, and use research tools directly or in automated flows, without installing separate applications for supported operations. Bedrock is the underlying project for reproducible methods that researchers, applications and AI agents can share. Multimodal interview analysis is the first setting.
+
+The product direction is to keep the everyday interaction familiar and playful. Files and their contents are central; a flow is an optional way to automate a recurring task, not a required first step. A brick represents a recognizable job, with appropriate implementations or input/output formats selectable where useful. Content previews can aid recognition; opening a file provides a suitable interactive view. These are design goals, not claims of universal format or viewer support.
 
 ## Freeform research board
 
@@ -20,7 +22,7 @@ Click the project name to create, rename or switch projects. In browsers with lo
 
 ## Brickbox discovery preview
 
-Brickbox explores how UX researchers and designers could connect research methods. The landing page illustrates a proposed interview workflow. The [technical field guide](site/field-guide/) explains method compatibility, evidence links and the browser implementation. The [working kit](site/preview/) splits a fictional transcript into speaker turns and lets you keep a quote with its source. All three pages are static files in [site](site/).
+Brickbox explores how UX researchers and designers could organize, inspect and process research material in one workspace, including connecting research methods when useful. The landing page illustrates a proposed interview workflow. The [technical field guide](site/field-guide/) explains method compatibility, evidence links and the browser implementation. The [working kit](site/preview/) splits a fictional transcript into speaker turns and lets you keep a quote with its source. All three pages are static files in [site](site/).
 
 For a local review, run `python3 -m http.server 3000 --directory site` from the checkout and open <http://localhost:3000/>. The kit is at [/preview/](site/preview/). Visitors to the hosted site only need a browser.
 
